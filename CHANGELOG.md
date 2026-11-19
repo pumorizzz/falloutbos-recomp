@@ -5,6 +5,34 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed (Carbon's camera pull-backs, the executor's CPU, 2026-11-19)
+- On the Steam Deck Carbon dropped below 60 when the camera pulls back after a
+  dialogue (the Matron talking to the Mayor down to 17 fps, the raiders, Ruby,
+  Jesse): ~25-27 ms of executor work a flip on the Deck, 16.5-17.8 in the PC's
+  imitation of it. Four changes, the picture bit for bit:
+  - frame skip (`auto`, limit 60) no longer journals and replays a window when
+    the flips come late because of the executor itself (1-1-2 ticks apart, the
+    presenter ready at each): it forecasts a show unless the presenter or the
+    GPU held a flip back within the last 64. The Matron's 10 s: logged 23754
+    ops (2.5 GB), replayed = mispredicted 139 -> 0. `RECOMP_FRAME_SKIP_FORECAST=rate`
+    puts the old rule back;
+  - a repeated vertex is read through the first use of it, not copied to each
+    index (~42 thousand 116-byte copies a heavy frame);
+  - a triangle batch wholly off the surface's clip rectangle is not handed to
+    the GPU back end (about 21 % of Carbon's pull-back indices; when its last
+    call was an XF draw to the same colour surface and depth buffer, so no
+    cache, target switch or depth changes). `RECOMP_XF_OFFCLIP=0` turns it
+    off; the tests compare pixels, depth, stencil and written-back RAM with
+    and without, and `compare` runs show the same rows;
+  - the Steam Deck kit's `fobos.ini` sets `RECOMP_VSH_THREADS=6` (the default is
+    4 on the Deck's 4C/8T).
+  PC imitating the Deck (4 helpers' affinity of a 4C/8T machine), the Matron
+  talking to the Mayor: 21-23 flips in 0.5 s and 16.5-17.1 ms of executor work
+  a flip before; after the first three 29.6-30.9 and 15.5; with 6 threads 31.5-31.8
+  flips (60 fps) and 13.5-13.7 ms (8 threads: 12.8). Without the imitation
+  (the whole PC) 13.17 -> 12.11 ms. Not yet run on a Deck. The software
+  rasteriser draws no shadows under characters (as before; the GPU path does).
+
 ### Changed (the executor's CPU, stage 5, 2026-11-19)
 - The CPU thread that runs the game's pushbuffer is what held heavy Tutorial
   scenes on the Steam Deck at 30-40 fps (the GPU ~2.5 ms of the frame). Five

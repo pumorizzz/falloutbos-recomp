@@ -51,6 +51,10 @@ Changing a setting
                                              costs GPU time -- try it, keep it
                                              if the game stays at 60)
     RECOMP_GPU_RASTER_MSAA=4 %command%       smoother edges, more GPU time
+    RECOMP_VSH_THREADS=8 %command%           threads that compute the vertices
+                                             (6 in fobos.ini; try 8, or 4, if
+                                             Carbon's camera pull-backs still
+                                             drop below 60)
     FBOS_PROFILE=60,20 %command%             a CPU profile into fobos.log
                                              (needs fobos.pdb and fobos.map:
                                              package.ps1 -Pdb); it prints

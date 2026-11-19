@@ -152,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File tools\package.ps1 -DryRun    # what it 
 It builds `fobos.exe` in `build-dist` with `-DFBOS_STATIC_CRT=ON` (the C runtime
 linked in; `d3dcompiler_47` and Media Foundation loaded only if ever used), and
 puts beside it `fobos.ini` (1280x800 at 16:10, the GPU at 1x with MSAA 2x,
-frame skip `auto`), `README-SteamDeck.txt` (the steps on the Deck), a copy of
+frame skip `auto`, 6 vertex threads), `README-SteamDeck.txt` (the steps on the Deck), a copy of
 your `game\` -- in Russian with the movie subtitles by default (`-Lang ru`:
 `tools\russian.py apply` on the copy; `-Lang en` the original) -- and an empty
 `saves\` (`-WithSaves` copies your saves and settings, `saves\UDATA\49500008`, and
@@ -248,7 +248,9 @@ environment.
 | `RECOMP_FPS_LIMIT=<hz>` | frame-rate cap: 60 by default, above 60 counts as 60; `0` lifts it (menus then misbehave). On the GPU path below 60 the game still runs at 60 and that many frames a second are shown (frame skip, below); with `RECOMP_FRAME_SKIP=0` flips land on a 60 Hz vblank grid at least 60/hz ticks apart and the game itself runs at the limit (a late frame waits for the next tick: 39 fps shows as 30) |
 | `RECOMP_FRAME_SKIP=auto` \| `1` \| `0` | frame skip (toolkit): the game flips every 1/60 s -- the Tutorial charge needs that step -- and only some frames are shown; a frame not shown is not drawn. `auto` (`bin\fobos.exe` sets it on the GPU path when unset): shown at the cadence of `RECOMP_FPS_LIMIT` and only when the swapchain can take a frame without waiting, so an outside limit (Steam Deck, NVIDIA's Max Frame Rate, RTSS) drops frames instead of slowing the game; `1`: the cadence alone; `0`: off. 30 shows every other frame; 50, 45 and 40 alternate (45: 1-1-2) and judder a little. With `auto` the swapchain holds up to 2 frames (`RECOMP_GPU_RASTER_FRAME_LATENCY=1`-`3`): at 1 a heavy frame (6x5 + MSAA 2) missed the next flip in a window and was skipped with no limit at all |
 | `fobos.ini` | beside `fobos.exe` or in the folder with `game\`: `NAME=VALUE` lines (`;` a comment) for the variables above, set only when the environment has not set them; `log=<file>` sends the game's messages there when nothing else catches them. The Steam Deck kit carries one (below); `bin\` has none |
-| `RECOMP_VSH_THREADS=<n>` | threads for vertex programs (default: half the logical processors, at most 16) |
+| `RECOMP_VSH_THREADS=<n>` | threads for vertex programs (default: half the logical processors, at most 16; the Steam Deck kit's `fobos.ini` sets 6) |
+| `RECOMP_XF_OFFCLIP=0` | a triangle batch wholly off the surface's clip rectangle is handed to the GPU back end after all (default: not sent when the back end's last call drew into the same colour surface and depth buffer) |
+| `RECOMP_FRAME_SKIP_FORECAST=rate` | frame skip `auto`: the forecast of the next window always from the presenter's rate (default: only while the presenter or the GPU held a flip back within the last 64 flips) |
 | `RECOMP_VSH_MIN_PARALLEL=<n>` | a batch with more than `n` unique vertices to run is shared out over those threads (default 64; `256` was the old cut-off) |
 | `RECOMP_GPU_RASTER_EPOCH=method` | the GPU path ends its "guest memory unchanged" epoch at every pushbuffer method that drains the executor, as before; unset: only where the game can see the GPU's progress (the semaphore, NOP 5, reports, flips, the end of a kick) |
 | `RECOMP_GPU_RASTER_EPOCH_VERIFY=1` | diagnostics: counts a texture or render target the CPU changed inside an epoch (`stale ...` in the `[GPURAST] epochs` line); 0 across the Tutorial, Ruby's bar and the route to the trader |

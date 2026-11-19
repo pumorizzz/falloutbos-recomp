@@ -10,7 +10,8 @@
 #                        (-Build, default build-dist): the C runtime linked in,
 #                        d3dcompiler_47 and Media Foundation loaded on first use
 #   fobos.ini            tools\deck\fobos.ini (1280x800 16:10, GPU, MSAA 2x,
-#                        frame skip auto; -Scale sets the internal resolution)
+#                        frame skip auto, 6 vertex threads; -Scale sets the
+#                        internal resolution)
 #   README-SteamDeck.txt tools\deck\README-SteamDeck.txt
 #   game\                a copy of your game\ (the junction followed), in the
 #                        language of -Lang: ru (the default) runs
@@ -163,7 +164,7 @@ Say "  out:           $Out"
 Say "  exe:           $Exe (build tree $Build, -DFBOS_STATIC_CRT=ON)"
 Say ("  game:          $gameSrc, {0:N2} GB" -f ($bytes / 1GB))
 Say "  language:      $Lang$(if ($Lang -eq 'ru') { ' (tools\russian.py apply on the copy: text, fonts, XBE strings, movie subtitles)' })"
-Say "  scale:         ${Scale}x, MSAA 2x, 1280x800 16:10, frame skip auto"
+Say "  scale:         ${Scale}x, MSAA 2x, 1280x800 16:10, frame skip auto, 6 vertex threads"
 Say "  saves:         $(if ($WithSaves) { 'your saves: ' + (($SaveDirs | ForEach-Object { "saves\$_" }) -join ', ') } else { 'empty' })"
 Say "  pdb:           $(if ($Pdb) { 'yes (fobos.pdb, fobos.map)' } else { 'no' })"
 Say "  A personal copy of your own game data for your own device; nothing is uploaded."

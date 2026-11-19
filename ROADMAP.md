@@ -63,9 +63,16 @@
   where the game can see the GPU (`[GPU] executor:` reports the cost); on a PC
   imitating the Deck the bar's executor work went 9.4 -> 7.0-7.3 ms a flip;
   on the Deck the whole Tutorial holds 60 (one window of 55 below 58 fps, executor
-  9.0 ms a flip, ~15.8 before). Open: Carbon drops to 30 when the camera pulls
-  away after a dialogue (the Matron, the raiders, Ruby, Jesse; up to 25 ms of
-  executor work). Next candidates if heavy scenes still sit below 60: indexed draws in the D3D11 back end (~1-1.5 ms: unique vertices and
+  9.0 ms a flip, ~15.8 before). Carbon's camera pull-backs after a dialogue (the Matron
+  with the Mayor, the raiders, Ruby, Jesse; up to 25-27 ms of executor work on
+  the Deck, down to 17 fps): frame skip no longer journals when the executor
+  itself is late, repeated vertices are read in place, batches off the clip
+  rectangle are not sent to the GPU, the kit sets 6 vertex threads
+  (2026-11-19, CHANGELOG); on the PC imitating the Deck the Matron's executor
+  work went 16.5-17.1 -> 13.5-13.7 ms and 21-23 -> 31.5-31.8 flips in 0.5 s.
+  Open: the run on a Deck is not done; if the pull-backs still sit below 60,
+  the next candidates are D (indexed draws in the D3D11 back end) and B (a faster
+  `nv2a_vsh_run`). Next candidates if heavy scenes still sit below 60: indexed draws in the D3D11 back end (~1-1.5 ms: unique vertices and
   indices instead of a triangle list), `fetch_attr` only for the inputs the
   program reads (~0.4 ms), no transform for a skipped frame (at the price of an
   exact replay).
