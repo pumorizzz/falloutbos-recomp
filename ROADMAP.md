@@ -71,17 +71,22 @@
   (2026-11-19, CHANGELOG); on the PC imitating the Deck the Matron's executor
   work went 16.5-17.1 -> 13.5-13.7 ms and 21-23 -> 31.5-31.8 flips in 0.5 s.
   Open: the run on a Deck is not done; if the pull-backs still sit below 60,
-  the next candidates are D (indexed draws in the D3D11 back end) and B (a faster
-  `nv2a_vsh_run`). Next candidates if heavy scenes still sit below 60: indexed draws in the D3D11 back end (~1-1.5 ms: unique vertices and
-  indices instead of a triangle list), `fetch_attr` only for the inputs the
-  program reads (~0.4 ms), no transform for a skipped frame (at the price of an
-  exact replay).
+  the next candidates are indexed draws in the D3D11 back end (~1-1.5 ms: unique
+  vertices and indices instead of a triangle list), a faster `nv2a_vsh_run`,
+  `fetch_attr` only for the inputs the program reads (~0.4 ms), no transform
+  for a skipped frame (at the price of an exact replay).
 - RTSS, and probably NVIDIA's Max Frame Rate, sleep inside Present: the
   waitable sees a free buffer, Present then blocks the executor, and the game
   slows as without frame skip. Measure with each; the fallback is a second
   device with a shared texture.
 
 ## Watch for
+- Frame skip `auto` under an outside limiter (Steam Deck's, NVIDIA's, RTSS) with
+  an uneven executor: while the presenter or the GPU holds a flip back within
+  the last 64, the forecast follows the presenter's rate and credit, as before
+  the Carbon fix, and can journal and replay windows (`replayed` = `mispredicted`
+  in `[GPURAST] frame skip:`). Not changed on purpose (the Deck runs with the
+  limit off in the kit); if a limited run shows it, that is the place.
 - A stippled floor, and dotted floor tiles with black holes in Carbon: seen in
   early runs only, not in live play with the current build; cause unproven.
   If either comes back, dump the frame there and try the CPU path

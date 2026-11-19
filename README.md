@@ -301,7 +301,7 @@ CPU rasteriser.
   radiation pools, smoke, shadows;
 - red, oversaturated crates (0 × inf is 0 on NV2A);
 - the radioactive pit's translucent green;
-- character shadows (swizzled target);
+- character shadows on the GPU path (swizzled target);
 - explosion decals (polygon offset);
 - near-plane clipping;
 - stale render targets overwriting reused memory;
@@ -339,6 +339,8 @@ and prints SKIP on a machine without game data.
 - Without `py -3 tools/russian.py apply` the disc's English text is not aligned
   to 4 bytes, and the names of Jesse and Richard in Carbon come out empty in
   the "Talk to" prompt.
+- On the CPU rasteriser (`RECOMP_GPU_RASTER=0`, and the picture of a `compare`
+  run) character shadows are not drawn; the GPU path draws them.
 - Lines (`BEGIN_END` 2-4) are not drawn; nothing played so far uses them.
 - On the CPU rasteriser (`RECOMP_GPU_RASTER=0`), triangles cut at the near
   plane can come out as a "camera wedge"

@@ -22,7 +22,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
     the GPU back end (about 21 % of Carbon's pull-back indices; when its last
     call was an XF draw to the same colour surface and depth buffer, so no
     cache, target switch or depth changes). `RECOMP_XF_OFFCLIP=0` turns it
-    off; the tests compare pixels, depth, stencil and written-back RAM with
+    off; the tests compare the pixels of the targets and written-back RAM with
     and without, and `compare` runs show the same rows;
   - the Steam Deck kit's `fobos.ini` sets `RECOMP_VSH_THREADS=6` (the default is
     4 on the Deck's 4C/8T).
@@ -30,8 +30,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
   talking to the Mayor: 21-23 flips in 0.5 s and 16.5-17.1 ms of executor work
   a flip before; after the first three 29.6-30.9 and 15.5; with 6 threads 31.5-31.8
   flips (60 fps) and 13.5-13.7 ms (8 threads: 12.8). Without the imitation
-  (the whole PC) 13.17 -> 12.11 ms. Not yet run on a Deck. The software
-  rasteriser draws no shadows under characters (as before; the GPU path does).
+  (the whole PC) 13.17 -> 12.11 ms. Not yet run on a Deck.
 
 ### Changed (the executor's CPU, stage 5, 2026-11-19)
 - The CPU thread that runs the game's pushbuffer is what held heavy Tutorial
