@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <io.h>              /* _get_osfhandle, _fileno */
 
 #include "recomp_icall_feedback.h"
 #include "../kernel/kernel.h"
@@ -535,6 +536,8 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
             print_guest_stack();
             fflush(stderr);
         }
+        else
+            fflush(stderr);     /* the tail of a buffered stderr before the end */
         return EXCEPTION_CONTINUE_SEARCH;
     }
 
@@ -548,6 +551,7 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
     if (++fault_reports > 6) {
         if (fault_reports == 7)
             fprintf(stderr, "\n[FAULT] further faults not reported\n");
+        fflush(stderr);
         return EXCEPTION_CONTINUE_SEARCH;
     }
 
@@ -651,6 +655,101 @@ static int fbos_stderr_uncaught(void)
     return t == FILE_TYPE_UNKNOWN || t == FILE_TYPE_CHAR;
 }
 
+/* stderr's flusher: a buffered stderr must not hold a live log back. */
+static DWORD WINAPI fbos_stderr_flusher(LPVOID unused)
+{
+    (void)unused;
+    for (;;) {
+        Sleep(100);
+        fflush(stderr);
+    }
+}
+
+/* Buffer stderr unless a person watches it.
+ *
+ * Unbuffered, the UCRT formats each fprintf into a file or pipe a character
+ * at a time, a WriteFile per byte (~11 KB/s of log is ~11000 calls/s), and
+ * under PowerShell's Start-Process -RedirectStandardError the handle is
+ * write-through, so every byte reached the disk: the stalls of the Carbon
+ * camera runs. In a file or pipe stderr is therefore fully buffered (64 KB)
+ * and a thread flushes it every 100 ms, so a log read live is at most 100 ms
+ * behind. The tail is kept three ways: the veh_handler flushes before the
+ * process ends, the toolkit flushes before its ExitProcess paths (HAL,
+ * window close), the watchdog and the exit hooks already did. A console keeps
+ * _IONBF (nothing to save, and a crash line must appear at once), and
+ * FBOS_LOG_UNBUFFERED=1 brings the old behaviour back. stdout stays
+ * unbuffered. Must run before any other thread writes to stderr. */
+static int fbos_stderr_buffering(void)
+{
+    HANDLE h = (HANDLE)_get_osfhandle(_fileno(stderr));
+    DWORD m;
+    const char *why = NULL;
+    int buffered = 0;
+
+    if (h == (HANDLE)-1 || !h) {
+        setvbuf(stderr, NULL, _IONBF, 0);
+        return 0;
+    }
+    if (GetConsoleMode(h, &m))
+        why = "console";
+    else if (getenv("FBOS_LOG_UNBUFFERED") && !strcmp(getenv("FBOS_LOG_UNBUFFERED"), "1"))
+        why = "FBOS_LOG_UNBUFFERED";
+    if (why) {
+        setvbuf(stderr, NULL, _IONBF, 0);
+        fprintf(stderr, "[LOG] stderr unbuffered (%s)\n", why);
+        return 0;
+    }
+    if (setvbuf(stderr, NULL, _IOFBF, 64 * 1024) == 0) {
+        HANDLE t = CreateThread(NULL, 0, fbos_stderr_flusher, NULL, 0, NULL);
+        if (t) {
+            CloseHandle(t);
+            buffered = 1;
+        }
+    }
+    if (buffered)
+        fprintf(stderr, "[LOG] stderr buffered (64 KB, flushed every 100 ms; "
+                        "FBOS_LOG_UNBUFFERED=1 turns it off)\n");
+    else {
+        setvbuf(stderr, NULL, _IONBF, 0);
+        fprintf(stderr, "[LOG] stderr unbuffered (setup failed)\n");
+    }
+    return buffered;
+}
+
+/* FBOS_LOG_CHECK=<mode> (tools/test_stderr_log.py): checks of the above,
+ * as FBOS_INI_CHECK does for the ini. Runs after the handler is installed and
+ * before the profiler and the XBE, so nothing else writes. */
+static void fbos_log_check(const char *mode, int buffered)
+{
+    int i;
+    if (!strcmp(mode, "mode")) {
+        printf("log-check buffered=%d\n", buffered);
+        fflush(stdout);
+        exit(0);
+    } else if (!strcmp(mode, "burst")) {
+        for (i = 0; i < 2000; i++)
+            fprintf(stderr, "log-check burst line %05d ........................\n", i);
+        exit(0);
+    } else if (!strcmp(mode, "live")) {
+        fprintf(stderr, "log-check live marker\n");
+        Sleep(INFINITE);
+    } else if (!strcmp(mode, "exit")) {
+        fprintf(stderr, "log-check exit marker\n");
+        xbox_HalReturnToFirmware(0);
+    } else if (!strcmp(mode, "bugcheck")) {
+        fprintf(stderr, "log-check bugcheck marker\n");
+        xbox_KeBugCheck(0x1234);
+    } else if (!strcmp(mode, "shutdown")) {
+        fprintf(stderr, "log-check shutdown marker\n");
+        xbox_HalInitiateShutdown();
+    } else if (!strcmp(mode, "fault")) {
+        SetErrorMode(SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS);
+        fprintf(stderr, "log-check fault marker\n");
+        *(volatile int *)0 = 1;
+    }
+    exit(0);
+}
+
 /* One fobos.ini line. Returns the log file named by log=, or NULL. */
 static const char *fbos_ini_line(char *line)
 {
@@ -717,6 +816,7 @@ int main(int argc, char **argv)
     const char *path = argc > 1 ? argv[1] : FBOS_XBE_DEFAULT;
     void *xbe_data = NULL;
     size_t xbe_size = 0;
+    int stderr_buffered;
 
     fbos_find_data_dir();
     fbos_load_ini();
@@ -740,7 +840,7 @@ int main(int argc, char **argv)
         }
     }
     setvbuf(stdout, NULL, _IONBF, 0);
-    setvbuf(stderr, NULL, _IONBF, 0);
+    stderr_buffered = fbos_stderr_buffering();
     /* Symbols up front: at fault time the process is already in a bad way,
      * and SymInitialize allocates. */
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME | SYMOPT_LOAD_LINES);
@@ -756,6 +856,8 @@ int main(int argc, char **argv)
         SymInitialize(GetCurrentProcess(), n ? dir : NULL, TRUE);
     }
     AddVectoredExceptionHandler(1, veh_handler);
+    if (getenv("FBOS_LOG_CHECK"))
+        fbos_log_check(getenv("FBOS_LOG_CHECK"), stderr_buffered);
     if (getenv("FBOS_PROFILE"))
         CloseHandle(CreateThread(NULL, 0, profiler,
                                  (LPVOID)getenv("FBOS_PROFILE"), 0, NULL));

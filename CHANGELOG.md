@@ -5,6 +5,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed (stderr buffering, 2026-11-20)
+- stderr into a file or a pipe is fully buffered (64 KB), flushed every 100 ms
+  and before the game ends (a fault, `HalReturnToFirmware`, the window closed).
+  It was a `WriteFile` per byte, and under PowerShell's `Start-Process
+  -RedirectStandardError` the handle is write-through, so every byte went to the
+  disk. A console and `FBOS_LOG_UNBUFFERED=1` keep the old unbuffered stderr;
+  the log starts with a `[LOG] stderr ...` line saying which. Toolkit: `fflush`
+  before the `ExitProcess` paths of the HAL and the window. Self-check:
+  `py -3 tools/test_stderr_log.py`.
+
 ### Changed (Carbon's camera pull-backs, the executor's CPU, 2026-11-19)
 - On the Steam Deck Carbon dropped below 60 when the camera pulls back after a
   dialogue (the Matron talking to the Mayor down to 17 fps, the raiders, Ruby,

@@ -266,7 +266,10 @@ an outside frame limit of n Hz for `RECOMP_FRAME_SKIP=auto`, and
 `FBOS_PROFILE=<start>,<secs>` samples every thread (it prints `name @
 module+0xRVA`; `py -3 tools/prof_resolve.py <fobos.log> --exe <fobos.exe>`
 names the addresses on the PC from `fobos.pdb` and `fobos.map` beside the exe,
-and prints a table of the busiest functions for every busy thread). The GPU path
+and prints a table of the busiest functions for every busy thread). stderr into
+a file or a pipe is buffered (64 KB, flushed every 100 ms and before the game
+ends); `FBOS_LOG_UNBUFFERED=1` writes it unbuffered as before (a console always
+is). The GPU path
 prints every 10 s `[GPU] executor: ... ms work a flip`, what the executor's CPU
 thread costs. `RECOMP_GPU_RASTER_RC_STATS=1`
 lists every register-combiner state with its draws and pixels (a state
