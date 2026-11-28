@@ -71,8 +71,8 @@
   (2026-11-19, CHANGELOG); on the PC imitating the Deck the Matron's executor
   work went 16.5-17.1 -> 13.5-13.7 ms and 21-23 -> 31.5-31.8 flips in 0.5 s.
   Open: the run on a Deck is not done; if the pull-backs still sit below 60,
-  the next candidates are indexed draws in the D3D11 back end (~1-1.5 ms: unique
-  vertices and indices instead of a triangle list), a faster `nv2a_vsh_run`,
+  the next candidates are (indexed draws are done, 2026-11-29) a faster `nv2a_vsh_run`
+  (AVX2, 8 lanes, ~0.6-0.9 ms on the Deck),
   `fetch_attr` only for the inputs the program reads (~0.4 ms), no transform
   for a skipped frame (at the price of an exact replay).
 - RTSS, and probably NVIDIA's Max Frame Rate, sleep inside Present: the

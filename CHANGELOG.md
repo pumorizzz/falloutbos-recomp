@@ -5,6 +5,29 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed (Steam Deck: executor split, parallel target check, indexed draws, 2026-11-29)
+- The `[GPU] executor:` line now says where a flip's work goes: `split ms a
+  flip: dedup, vertices (own, wait, alone), triangles, back end (taken, check,
+  textures, upload), flip, other`, the fields adding up to the work (TSC stamps,
+  0.06 ms at 40 k vertex runs; `RECOMP_PB_SPLIT=0` leaves it out). In the Steam
+  Deck imitation on the PC (4 threads, Matron to Jesse, windows from 38 k runs a
+  flip) 8.8 ms = dedup 0.27 + vertices 3.55 + triangles 1.79 + back end 1.79
+  (taken 0.75, textures 0.25, upload 0.52) + flip 0.24 + other 1.16.
+- The D3D11 back end compares a big dirty target's rows against guest RAM
+  (`rt_taken`, 256 KB and more) on the vertex helper threads, the executor
+  taking its share: the same answer, memory read over several cores
+  (`RECOMP_GPU_RASTER_TAKEN_PAR=0` for one thread). `[GPURAST] epochs` says
+  `taken on the helpers K` at the end.
+- Draws go to the D3D11 back end indexed: each distinct vertex once (128 bytes)
+  and a 4-byte index for every corner, instead of a copy of the vertex for
+  every corner (156 bytes copied by the executor, 128 uploaded); the picture
+  bit for bit, the dirty rectangle the corners' box, frame skip's journal
+  unchanged. Points, the polygon offset and one thread keep the old form.
+  `RECOMP_GPU_RASTER_INDEXED=0` puts it back, `RECOMP_GPU_RASTER_INDEXED_VERIFY=1`
+  sends both and compares every corner in the game (`check N corners, D differ`
+  in `[GPURAST]`). Numbers of the stage's own runs (imitation and the Deck) to
+  follow.
+
 ### Changed (vertex programs four at a time, 2026-11-28)
 - The vertex-program interpreter runs one decoded instruction for four
   vertices at once (`nv2a_vsh_run4`: SSE, a register is four `__m128`, a lane is
