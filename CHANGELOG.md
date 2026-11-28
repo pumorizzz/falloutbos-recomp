@@ -5,6 +5,20 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed (vertex programs four at a time, 2026-11-28)
+- The vertex-program interpreter runs one decoded instruction for four
+  vertices at once (`nv2a_vsh_run4`: SSE, a register is four `__m128`, a lane is
+  a vertex) on the helper threads and for the executor's small batches, with
+  the scalar interpreter's float operations in its order per lane: the picture
+  bit for bit (a NaN's payload apart, which the executor never draws). A ~20
+  instruction lit-model program costs 400 -> 85 ns a vertex on the test machine
+  (x4.7). CXT_WRITE_EN, one thread and the fixed-function path stay one vertex
+  at a time. `RECOMP_VSH_BATCH=0` puts the old path back,
+  `RECOMP_VSH_BATCH_VERIFY=1` checks every packet against it in the game; the
+  `[GPU] vertex transform:` line gets `N in packets of 4`. In the Steam Deck
+  imitation on the PC (4 threads) Carbon's heavy camera windows cost the
+  executor 14.0 -> 8.7 ms a flip; numbers from the Deck to follow.
+
 ### Changed (stderr buffering, 2026-11-20)
 - stderr into a file or a pipe is fully buffered (64 KB), flushed every 100 ms
   and before the game ends (a fault, `HalReturnToFirmware`, the window closed).

@@ -251,6 +251,8 @@ environment.
 | `RECOMP_VSH_THREADS=<n>` | threads for vertex programs (default: half the logical processors, at most 16; the Steam Deck kit's `fobos.ini` sets 6) |
 | `RECOMP_XF_OFFCLIP=0` | a triangle batch wholly off the surface's clip rectangle is handed to the GPU back end after all (default: not sent when the back end's last call drew into the same colour surface and depth buffer) |
 | `RECOMP_FRAME_SKIP_FORECAST=rate` | frame skip `auto`: the forecast of the next window always from the presenter's rate (default: only while the presenter or the GPU held a flip back within the last 64 flips) |
+| `RECOMP_VSH_BATCH=0` | vertex programs one vertex at a time, as before the packets (default: four vertices at once on the helper threads and for small batches on the executor; not with one thread) |
+| `RECOMP_VSH_BATCH_VERIFY=1` | diagnostics: every packet is rerun one vertex at a time and compared (`packet check: N vertices, 0 differ` in the `[GPU] vertex transform:` line) |
 | `RECOMP_VSH_MIN_PARALLEL=<n>` | a batch with more than `n` unique vertices to run is shared out over those threads (default 64; `256` was the old cut-off) |
 | `RECOMP_GPU_RASTER_EPOCH=method` | the GPU path ends its "guest memory unchanged" epoch at every pushbuffer method that drains the executor, as before; unset: only where the game can see the GPU's progress (the semaphore, NOP 5, reports, flips, the end of a kick) |
 | `RECOMP_GPU_RASTER_EPOCH_VERIFY=1` | diagnostics: counts a texture or render target the CPU changed inside an epoch (`stale ...` in the `[GPURAST] epochs` line); 0 across the Tutorial, Ruby's bar and the route to the trader |
