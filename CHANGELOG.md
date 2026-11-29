@@ -25,8 +25,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
   unchanged. Points, the polygon offset and one thread keep the old form.
   `RECOMP_GPU_RASTER_INDEXED=0` puts it back, `RECOMP_GPU_RASTER_INDEXED_VERIFY=1`
   sends both and compares every corner in the game (`check N corners, D differ`
-  in `[GPURAST]`). Numbers of the stage's own runs (imitation and the Deck) to
-  follow.
+  in `[GPURAST]`). Steam Deck imitation on the PC (4 threads, windows from
+  38 k vertex runs a flip): work 8.8 -> 7.6 ms, 8.4 -> 7.1 ms at 40 k (6 threads
+  8.3 -> 7.3), `rt_taken` 0.75 -> 0.32 ms, triangles + vertex upload 2.3 -> 1.6 ms.
+  On the Deck (6 threads, Matron to Jesse): 14.6 -> 12.7 ms at 40 k, the worst
+  window 16.26 -> 14.01 ms, windows below 58 flips from the executor 2 -> 0
+  (the Matron and the second stretch hold 60-62). The two windows left below 58
+  are the game's own save (`fobos.sav` written, a short stop as on the Xbox 360)
+  and the first window after the start. Where a flip's 12.9 ms go on the Deck
+  (windows from 38 k): vertices 5.6, back end 2.8 (`rt_taken` 1.6), triangles
+  2.0, other 2.2, dedup 0.45.
 
 ### Changed (vertex programs four at a time, 2026-11-28)
 - The vertex-program interpreter runs one decoded instruction for four
@@ -40,7 +48,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
   `RECOMP_VSH_BATCH_VERIFY=1` checks every packet against it in the game; the
   `[GPU] vertex transform:` line gets `N in packets of 4`. In the Steam Deck
   imitation on the PC (4 threads) Carbon's heavy camera windows cost the
-  executor 14.0 -> 8.7 ms a flip; numbers from the Deck to follow.
+  executor 14.0 -> 8.7 ms a flip; on the Deck 22.1 -> 14.6 ms at 40 k (stage 4
+  above takes it to 12.7).
 
 ### Changed (stderr buffering, 2026-11-20)
 - stderr into a file or a pipe is fully buffered (64 KB), flushed every 100 ms
