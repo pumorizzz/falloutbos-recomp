@@ -5,6 +5,21 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed (vertex colours and the software rasteriser's shared edges, 2026-12-05)
+- A vertex program's oD0/oD1 come out limited to [0,1] and a NaN becomes 1, as on
+  the NV2A, on the scalar and the four-at-a-time paths alike (bit for bit, `-0`
+  becomes `+0`), and `pack_color` no longer converts a NaN to an integer
+  (undefined) -- it packs 0. Colours above 1 or NaN no longer reach the
+  combiners. Visible in Carbon: the radar map (top right, around the compass)
+  was drawn as a dense patch over the scene; it is now pale, as on the Xbox.
+  Cost of the limit: within the noise, +0.007 +/- 0.031 ms a flip in the Deck
+  simulation (paired runs).
+- The CPU rasteriser draws a pixel on an edge two triangles share exactly once
+  (top-left rule, as D3D11 and the GPU path): no bright diagonal on an
+  additively blended quad, and no doubled seams between sprites placed on half
+  pixels. A rectangle with corners on .5 now covers one pixel less on the right
+  and at the bottom, as on the GPU.
+
 ### Fixed (the Russian Steam Deck kit, 2026-12-05)
 - `tools\package.ps1 -Lang ru` (the default) stops unless the exe it built
   carries `FBOS-RU-CODE-FIXES 10/10`, as the launcher does for
