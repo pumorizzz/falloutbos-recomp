@@ -819,6 +819,11 @@ XBE_TEXT = [
     (0x000E4208, 12, 'No Weapons', 'Нет Оружия'),
     (0x000E4214, 12, 'No Armor', 'Нет Брони'),
     (0x000E4220, 12, 'No Items', 'Нет Вещей'),
+    # bottle caps in the pick-up prompt (0x53F40: "a cap" for one, else
+    # "%d caps"); the port's replacement builds the Russian plural itself and
+    # takes these for the language, "%d шт." (7 characters at most) is for an exe without it
+    (0x000E476C, 8, '%d caps', '%d шт.'),
+    (0x000E4774, 12, 'a cap', 'крышку'),
     # the loading screen's caption (0x90444: gamefonta, 8-bit, at 280,396)
     (0x000E69DC, 12, 'Loading...', 'Загрузка...'),
     # the level-up prompt (0x42141: widened by 0x72ED0, drawn wide)

@@ -531,6 +531,125 @@ void sub_000449B0_enter(void)
     g_ecx = self; g_eax = eax; g_edx = edx;
 }
 
+/* ---------------------------------------------------------------------------
+ * The bottle caps' name in the pick-up prompt, with a Russian plural.
+ *
+ * sub_00053F40 (thiscall, no arguments) is a pickup's name for the prompt:
+ * it pulses the glow ([this+0x130] between 0x96 and 0x190, direction in
+ * [this+0x134]) and hands it to sub_0001E230, then returns the name in eax.
+ * For bottle caps (four item ids) the name is the gtext prompt
+ * "} Pick up %s" (0x1DCF030D) filled with "a cap" (.rdata 0xE4774) when
+ * [this+0x138] is 1, else with "%d caps" (0xE476C) and then the count, both
+ * through the wide sprintf 0x72D20 into the static 0x113130.
+ *
+ * English has two forms; Russian needs three, by the count (1 and 21
+ * "крышку", 2..4 and 22..24 "крышки", the rest "крышек"; accusative, after
+ * "Подобрать:"), and the "%d caps" slot holds 7 characters. So the
+ * replacement keeps the original for English and builds the Russian name
+ * itself. The language is the .rdata string's: tools/russian.py writes the
+ * Russian forms there ("крышку", and "%d шт." for an exe without this
+ * replacement). The prompt's 8-bit text is cp1251, whose bytes are the code
+ * points the fonts draw, so it is widened byte for byte.
+ * ------------------------------------------------------------------------- */
+extern void sub_0001E230(void);
+extern void sub_00072D20(void);
+
+#define CAP_ONE    0x000E4774u                    /* "a cap" */
+#define CAP_MANY   0x000E476Cu                    /* "%d caps" */
+#define CAP_NAME   0x00113130u                    /* the name, wide, static */
+
+static int cap_is_caps(uint32_t id)
+{
+    return id == 0xA9638052u || id == 0x738275ABu || id == 0x738275A7u || id == 0x738275A1u;
+}
+
+/* "7 крышек" in cp1251 for a count (a lone cap: just "крышку"). */
+static void cap_russian(int32_t n, char *out, size_t size)
+{
+    static const char stem[] = "\xEA\xF0\xFB\xF8\xEA";        /* крышк */
+    uint32_t a = (uint32_t)(n < 0 ? -n : n), d = a % 10, dd = a % 100;
+    const char *end;
+
+    if (d == 1 && dd != 11)
+        end = "\xF3";                                          /* у */
+    else if (d >= 2 && d <= 4 && (dd < 12 || dd > 14))
+        end = "\xE8";                                          /* и */
+    else
+        end = "\xE5\xEA";                                      /* ек */
+    if (n == 1)
+        snprintf(out, size, "%s%s", stem, end);
+    else
+        snprintf(out, size, "%d %s%s", (int)n, stem, end);
+}
+
+/* The wide prompt with its %s replaced by an 8-bit string, into CAP_NAME. */
+static void cap_fill(uint32_t fmt, const char *s)
+{
+    uint32_t o = CAP_NAME, end = CAP_NAME + 2 * 63;
+    uint16_t c;
+
+    for (; fmt && (c = MEM16(fmt)) != 0 && o < end; fmt += 2) {
+        if (c == '%' && MEM16(fmt + 2) == 's') {
+            const char *p;
+            for (p = s; *p && o < end; p++, o += 2)
+                MEM16(o) = (uint8_t)*p;
+            fmt += 2;
+            continue;
+        }
+        MEM16(o) = c;
+        o += 2;
+    }
+    MEM16(o) = 0;
+}
+
+void sub_00053F40(void)
+{
+    uint32_t self = g_ecx, prompt, args[3], id, buf;
+    int32_t v;
+
+    v = (int32_t)MEM32(self + 0x130) + (MEM8(self + 0x134) ? 10 : -10);
+    MEM32(self + 0x130) = (uint32_t)v;
+    if (v >= 0x190) {
+        MEM32(self + 0x130) = 0x190;
+        MEM8(self + 0x134) = 0;
+    }
+    if ((int32_t)MEM32(self + 0x130) <= 0x96) {
+        MEM32(self + 0x130) = 0x96;
+        MEM8(self + 0x134) = 1;
+    }
+    MEMF(0x000EF288u) = (float)(int32_t)MEM32(self + 0x130);
+    g_ecx = self;
+    args[0] = 0x000EF284u;
+    fbos_guest_call(sub_0001E230, args, 1, 0x00053F40u);
+
+    id = MEM32(MEM32(self + 0x54) + 4);
+    g_ecx = MEM32(0x00114850u);
+    args[0] = 0x1DCF030Du;
+    prompt = fbos_guest_call(sub_0005AA00, args, 1, 0x00053F40u);
+    if (!cap_is_caps(id)) {
+        g_eax = prompt;
+    } else if (MEM8(CAP_ONE) >= 0x80) {          /* Russian forms in .rdata */
+        char s[32];
+        cap_russian((int32_t)MEM32(self + 0x138), s, sizeof s);
+        cap_fill(prompt, s);
+        g_eax = CAP_NAME;
+    } else if (MEM32(self + 0x138) == 1) {
+        args[0] = CAP_NAME; args[1] = prompt; args[2] = CAP_ONE;
+        fbos_guest_call(sub_00072D20, args, 3, 0x00053F40u);
+        g_eax = CAP_NAME;
+    } else {
+        g_esp -= 0x50;                            /* the original's local buffer */
+        buf = g_esp;
+        args[0] = buf; args[1] = prompt; args[2] = CAP_MANY;
+        fbos_guest_call(sub_00072D20, args, 3, 0x00053F40u);
+        args[0] = CAP_NAME; args[1] = buf; args[2] = MEM32(self + 0x138);
+        fbos_guest_call(sub_00072D20, args, 3, 0x00053F40u);
+        g_esp += 0x50;
+        g_eax = CAP_NAME;
+    }
+    g_esp += 4;                                   /* ret */
+}
+
 /* ── Manual function overrides ─────────────────────────────── */
 
 /*
