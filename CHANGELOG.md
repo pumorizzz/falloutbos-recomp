@@ -5,6 +5,36 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed (the port's own debt, 2026-12-05)
+- `fobos.log` on the Steam Deck (`log=` in `fobos.ini`) has the port's start-up
+  lines now: the banner, `XBE loaded`, `Aspect ...`, `Xbox memory mapped ...`,
+  `MCPX APU: ...` and `Starting game ...` went to stdout, which `log=` does not
+  take. They go to stderr after the `[LOG]` line, so the launcher's log is in
+  one order too. Self-check: `tools/test_fobos_ini.py` (E, F).
+- `Setup.cmd` builds every time (`cmake --build` redoes only what changed):
+  after its own regen or a `git pull` it said "Already built" and kept the old
+  `bin\fobos.exe`. It configures again when an earlier configure failed, and it
+  stops, saying so, while the game or the launcher runs from `bin\`.
+- `tools\package.ps1 -WithSaves` leaves out a two-player save (`fobos.hdr`
+  byte 28 = 2, such as "PS2 Town Center 2"), which the game will not load with
+  one pad, and names it.
+- `tools/russian.py apply` refuses, before it writes anything, an `.sdb` with
+  no `.en` whose text is Russian: it would have become the English backup. A
+  table that runs out of probes is an error in one line, not a traceback.
+  `tools/test_russian.py` checks the translation too (no hash twice, every
+  character in the fonts, no guillemets or parentheses in the subtitles, the
+  English's % specifiers in order and its button icons, from
+  `tools/ru/gtext-en-tokens.tsv`), and the fonts written into `sfx.clp` and
+  `sdb_insert`'s probing on synthetic files.
+- Toolkit (`a7eb8a8`, `2311420`): the D3D11 back end drops the scale to 1 once when
+  targets cannot be made, writes back the targets over a flip-model RAM present,
+  keeps an off-clip draw's textures cached, frees the scratch buffer and resets
+  the ring and constant state on device loss, and refuses rc key fields over 32
+  bits; `DUPLICATE_CLOSE_SOURCE` releases the source token first, one `[KERNEL]`
+  summary per period, the executor's switches share one `=0` rule, RCC clamps at
+  2^64, and `WM_CLOSE` runs the exit hook. Tests in `tests/nv2a_gpu_backend`,
+  `kernel_bridge`, `kernel_events`, `usb_ohci_control`, `fb_present_fit`.
+
 ### Fixed (vertex colours and the software rasteriser's shared edges, 2026-12-05)
 - A vertex program's oD0/oD1 come out limited to [0,1] and a NaN becomes 1, as on
   the NV2A, on the scalar and the four-at-a-time paths alike (bit for bit, `-0`
