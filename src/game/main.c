@@ -90,10 +90,12 @@ static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
     return TRUE;
 }
 
-/* The 11 places of tools/widescreen.py (projection height, camera aspect, matrix
- * diagonals) are read by the generated C from this table, filled at start-up
- * from FBOS_ASPECT (4:3, 16:9 or 16:10). Index 0 is the projection at 0x3292A,
- * 6 the camera aspect at 0x89454. */
+/* The 13 places tools/aspect.py makes the generated C read from this table,
+ * filled at start-up from FBOS_ASPECT (4:3, 16:9 or 16:10): the 11 of
+ * tools/widescreen.py (projection height, camera aspect, matrix diagonals),
+ * then 2 only the port has (aspect.py PORT_SITES, the x placement of the
+ * inventory's models). Index 0 is the projection at 0x3292A, 6 the camera
+ * aspect at 0x89454. */
 extern uint32_t g_fbos_aspect_site[];      /* gen/recomp_fbos_aspect.c (tools/aspect.py) */
 /* FBOS_ASPECT's values, in tools/aspect.py's ASPECTS order: the index is
  * what fbos_aspect_select() takes (tools/test_aspect.py checks the two

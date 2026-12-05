@@ -152,8 +152,15 @@ pass requires a closed body and rejects an indirect tail. Seeded.
 
 ## Known issues
 
-- Bink frames show scattered 8x8 block artifacts, in the intro and in the menu
-  background. The decode is in recompiled MMX code.
-- The level runs at about 5 fps in the software pushbuffer executor.
-- The opening dialogue box was captured empty once; it may have been mid
-  fade-in (the difficulty labels were, in another capture). Unverified.
+The three listed here at the time are gone:
+
+- Bink's scattered 8x8 block artifacts were the lifter's `movsx ebp, bp`,
+  zero-extended, so Bink's inverse DCT read negative coefficients as large
+  positive ones; fixed in the toolkit's lifter (CHANGELOG, "Fixed (boot to
+  Carbon)").
+- The level's 5 fps in the software executor was the executor rasterising
+  every small triangle itself while its workers slept (xboxrecomp #228,
+  15 fps then); the GPU path (`RECOMP_GPU_RASTER`) holds the 60 fps cap.
+- The empty opening dialogue box was a capture mid fade-in; the text draws.
+
+What is open now is in the README, "Known issues".

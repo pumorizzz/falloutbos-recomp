@@ -10,7 +10,8 @@ What is inside
   fobos.ini            its settings (see below)
   game\                your game files
   saves\               saves (an empty folder, or your saves and settings:
-                       saves\UDATA\49500008); the game adds the rest itself
+                       saves\UDATA\49500008 and saves\TDATA\49500008);
+                       the game adds the rest itself
   fobos.pdb, fobos.map only with package.ps1 -Pdb: symbols for FBOS_PROFILE
 
 Install

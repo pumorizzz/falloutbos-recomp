@@ -40,39 +40,30 @@
   compare with the PS2 playthrough where one covers the same place.
 - Read the Russian dialogue windows line by line in play.
 - Merge the toolkit's `gpu-rastr` with upstream xboxrecomp v0.16.0 (98 commits
-  ahead; conflicts in `nv2a_pb_exec.c`, `tests/nv2a_vsh`, `tools/recomp/lifter.py`,
-  so a regen and a full re-check), then offer the fixes upstream and pin the
-  toolkit version; then delete the `sub_000A4E60` override.
+  ahead; conflicts in 9 files: `src/kernel/` `kernel.h`, `kernel_bridge.c`,
+  `kernel_hal.c`, `nv2a_pb_exec.c`, `xbox_memory_layout.c`, `src/usb/ohci.c`,
+  `src/video/fb_present.c`, `tests/nv2a_vsh/nv2a_vsh_test.c`,
+  `tools/recomp/lifter.py`, so a regen and a full re-check), then offer the
+  fixes upstream and pin the toolkit version; then delete the `sub_000A4E60`
+  override.
 - Upstream the image-aliasing claim into xboxrecomp's contiguous allocator.
 
 ## Steam Deck and frame skip
-- Check the kit on a Steam Deck OLED (`tools\package.ps1`, README-SteamDeck.txt):
-  the game at 60 under the Performance limit (90 Hz free, 90/45, 45/45, 60/30,
-  40/40), the Tutorial charge at 45 and 30, the pad at once, `fobos.log`. Not run
-  on a Deck yet: Proton, DXVK, gamescope's limiter, the APU's clocks and Steam
-  Input are untested here.
-- The Deck's CPU: the executor (~8 ms here, the transform on 8 threads) and the
-  game (~8 ms) on a Zen 2 at 3.5 GHz with 4 cores may not fit 16.7 ms; then the
-  game itself runs below 60 whatever frame skip does. Seen on the Deck
-  (2026-11-19): heavy Tutorial scenes at 30-40 flips a second with the GPU at
-  ~2.5 ms; the executor's thread does ~0.42 of the vertex transform (its share
-  plus the 23 % not split across threads), then `memcmp`/`memset`/hashing.
-  Stage 5 (2026-11-19) spread the small batches over the helper threads, made
-  the back end's vertex conversion once per vertex, cleared the triangle record
-  only for the software path, hashed in four chains and ended the epoch only
-  where the game can see the GPU (`[GPU] executor:` reports the cost); on a PC
-  imitating the Deck the bar's executor work went 9.4 -> 7.0-7.3 ms a flip;
-  on the Deck the whole Tutorial holds 60 (one window of 55 below 58 fps, executor
-  9.0 ms a flip, ~15.8 before). Carbon's camera pull-backs after a dialogue (the Matron
-  with the Mayor, the raiders, Ruby, Jesse; up to 25-27 ms of executor work on
-  the Deck, down to 17 fps): frame skip no longer journals when the executor
-  itself is late, repeated vertices are read in place, batches off the clip
-  rectangle are not sent to the GPU, the kit sets 6 vertex threads
-  (2026-11-19, CHANGELOG); on the PC imitating the Deck the Matron's executor
-  work went 16.5-17.1 -> 13.5-13.7 ms and 21-23 -> 31.5-31.8 flips in 0.5 s.
-  Open: the run on a Deck is not done; if the pull-backs still sit below 60,
-  the next candidates are (indexed draws are done, 2026-11-29) a faster `nv2a_vsh_run`
-  (AVX2, 8 lanes, ~0.6-0.9 ms on the Deck),
+- The kit on a Steam Deck OLED (`tools\package.ps1`, README-SteamDeck.txt;
+  Proton Experimental, 1280x800, 1x, MSAA 2, the Performance limit off): the
+  whole Tutorial holds 60 (2026-11-19: one 10 s window of 55 below 58 fps,
+  the start-up one; the executor 9.0 ms a flip, ~15.8 before stage 5), and so
+  do Carbon's camera pull-backs after a dialogue, the Matron to Jesse
+  (2026-11-29: 25-27 ms of executor work a flip on 2026-11-19, now 12.7 ms at
+  40 k vertex runs, the worst window 14.0 ms; no window below 58 flips from
+  the executor). The steps are in the CHANGELOG, 2026-11-19 to 2026-11-29.
+  Not run on a Deck yet: the Performance limit (90 Hz free, 90/45, 45/45,
+  60/30, 40/40) and the Tutorial charge under it, the chapters after Carbon,
+  and the fixes since that run (CHANGELOG, frame skip and the GPU present).
+- The Deck's headroom is small: the worst window is 14.0 of 16.7 ms. A flip's
+  12.9 ms there go to vertices 5.6, the back end 2.8 (`rt_taken` 1.6, 0.3 on
+  the PC), triangles 2.0, other 2.2. If a later scene needs more: a faster
+  `nv2a_vsh_run` (AVX2, 8 lanes, ~0.6-0.9 ms on the Deck), `rt_taken`,
   `fetch_attr` only for the inputs the program reads (~0.4 ms), no transform
   for a skipped frame (at the price of an exact replay).
 - RTSS, and probably NVIDIA's Max Frame Rate, sleep inside Present: the
@@ -87,6 +78,12 @@
   the Carbon fix, and can journal and replay windows (`replayed` = `mispredicted`
   in `[GPURAST] frame skip:`). Not changed on purpose (the Deck runs with the
   limit off in the kit); if a limited run shows it, that is the place.
+- One crash on a Steam Deck, 2026-11-18 (the kit of then): `[FAULT]`, a write
+  just past the guest's 64 MB (0x84000000) on the first Bink movie. Never seen
+  on the PC, and no fault in the 15 Deck logs since (2026-11-19 to 2026-11-29);
+  the cause is not known (late USB writes into the stack, suspected first, do
+  not reach the word Bink counts with). If it comes back, keep `fobos.log` and
+  the kit's exe.
 - A stippled floor, and dotted floor tiles with black holes in Carbon: seen in
   early runs only, not in live play with the current build; cause unproven.
   If either comes back, dump the frame there and try the CPU path

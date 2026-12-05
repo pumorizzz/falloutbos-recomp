@@ -26,7 +26,7 @@ game shipped on Xbox and PS2 only; there was never a PC version.
 | **Russian translation** | Every line of dialogue, quest, menu and hint, item names, and Cyrillic drawn into the game's own fonts. English or Russian is picked in the launcher. |
 | **Launcher** | `bin\FalloutLauncher.exe`: aspect, resolution, SSAA, MSAA, picture size, full screen, frame-rate limit, language. |
 | **Pad or keyboard** | XInput pads (Xbox 360/One) through the game's own USB stack; full keyboard mapping. |
-| **Checked** | Frame by frame against a PS2 playthrough; `boot_check` 8/8 from power-on to Carbon; 0 faults, 0 unresolved calls. |
+| **Checked** | Frame by frame against a PS2 playthrough; `boot_check` 9/9 from power-on to Carbon; 0 faults, 0 unresolved calls. |
 
 ## Screenshots
 
@@ -154,11 +154,23 @@ linked in; `d3dcompiler_47` and Media Foundation loaded only if ever used), and
 puts beside it `fobos.ini` (1280x800 at 16:10, the GPU at 1x with MSAA 2x,
 frame skip `auto`, 6 vertex threads), `README-SteamDeck.txt` (the steps on the Deck), a copy of
 your `game\` -- in Russian with the movie subtitles by default (`-Lang ru`:
-`tools\russian.py apply` on the copy; `-Lang en` the original) -- and an empty
-`saves\` (`-WithSaves` copies your saves and settings, `saves\UDATA\49500008`, and
-nothing else -- the game makes its disk images itself). `-Scale 2` renders at 2x, `-Pdb` adds the
+`tools\russian.py apply` on the copy; `-Lang en`: the English text as the
+launcher's English sets it, the `.sdb.en4` set with every string on 4 bytes
+where `russian.py apply` made one, and the XBE's English strings) -- and an empty
+`saves\` (`-WithSaves` copies your saves and settings, `saves\UDATA\49500008`,
+and the title data, `saves\TDATA\49500008`, and nothing else -- the game makes
+its disk images itself). `-Scale 2` renders at 2x, `-Pdb` adds the
 symbols for `FBOS_PROFILE` (`fobos.pdb`, `fobos.map`). Your own `game\` is never written. The folder is a
 personal copy of your game data for your own device; `dist\` is not in git.
+
+The Russian kit needs the code fixes of `tools\russian.py` in the exe itself:
+the copy's `apply` changes only the data, and the code that runs is the C
+generated from your own `game\default.xbe`. With `-Lang ru` `package.ps1`
+looks for `FBOS-RU-CODE-FIXES 10/10` in the exe it built, as the launcher
+does in `bin\fobos.exe`, and stops before copying anything without it
+(`-DryRun` checks what the next build would carry, `gen\`). Run
+`py -3 tools/russian.py apply` and `./regen.sh --disasm` in Git Bash first, or
+make an English kit (`-Lang en`).
 
 On the Deck the game's logic runs at 60 whatever the Performance frame limit
 (45, 40, 30 ...): the limit only drops frames from the screen. If the Deck
@@ -263,6 +275,7 @@ environment.
 | `RECOMP_KEYBOARD=1` | keyboard as player 1 |
 | `RECOMP_PAD_RECORD=<file>` | F8 records pad 1 into the file, F10 plays it back (time is kept in frames, so it needs `RECOMP_PB_EXEC`) |
 | `RECOMP_PAD_SCRIPT="ms:button,..."` | scripted presses for headless runs, e.g. `25000:start,35000:a` |
+| `RECOMP_RUMBLE=0` | the pad does not vibrate (default: the game's rumble reaches the pad through XInput; toolkit) |
 | `RECOMP_PB_EXEC=1`, `RECOMP_FB_WINDOW=1` | execute the pushbuffer (draw) and show a window; both set by the launcher and `Play.cmd` |
 
 Diagnostics: `RECOMP_FB_DUMP=prefix` writes frames as BMP, `RECOMP_WATCHDOG_SECS=N`
@@ -336,7 +349,7 @@ CPU rasteriser.
 
 | Check | Result | Command |
 |---|---|---|
-| Boot milestones, Interplay logo to Carbon, scripted pad | **8/8** on the CPU and the GPU path; 8/8 with the Russian text | `py -3 tools/boot_check.py` |
+| Boot milestones, Interplay logo to Carbon, scripted pad | **9/9** on the CPU and the GPU path (the ninth: flips go on after Carbon loads) | `py -3 tools/boot_check.py` |
 | Toolkit tests for this work (D3D11 on WARP, combiners, FFP, vertex programs, clipping, points, fence, kernel bridge, pad recording) | all pass | `deps/xboxrecomp/tests/<name>`: `cmake`, then `ctest` |
 | Live play against a PS2 playthrough | Tutorial and Carbon match | by eye, frame by frame |
 
@@ -360,10 +373,13 @@ and prints SKIP on a machine without game data.
 - In the Russian translation, dialogue windows have not yet been checked line by line in play.
 - Frame skip at 50, 45 or 40 fps shows the 60 game frames unevenly (1-1-1-1-2,
   1-1-2, 1-2): a slight judder; 30 is even.
-- On a Steam Deck (Proton Experimental, the kit's 1280x800, 1x, MSAA 2) the
-  Tutorial holds 60 in light scenes and drops to 30-40 in heavy ones (the
-  robots, lasers, radiation). The GPU is busy 2-2.8 ms a frame; the limit is
-  the CPU, the pushbuffer executor's thread with the vertex transform (ROADMAP).
+- On a Steam Deck (Proton Experimental, the kit's 1280x800, 1x, MSAA 2, the
+  Performance frame limit off) the whole Tutorial (2026-11-19) and Carbon up
+  to Jesse (2026-11-29) hold 60 (ROADMAP); a frame limit set in the
+  Performance menu and the chapters after Carbon have not been run there yet.
+  The kit crashed once
+  (2026-11-18, on the first Bink movie); not again in the 15 Deck logs
+  since, and the cause is not known.
 - Where the shown picture changes surface (the chapter intro, Carbon's loading
   screen) frame skip can guess wrong once: a "stale read" in the log, and that
   one frame is filtered from the frame shown before instead of the one just
