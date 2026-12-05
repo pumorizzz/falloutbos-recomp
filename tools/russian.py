@@ -45,7 +45,8 @@ revert.
 `apply` keeps the originals: <name>.sdb.en, and sfx.clp.en (its size, header
 and table of contents); `revert` puts them and the XBE bytes back (and removes
 .sdb.en4 and .sdb.ru). Backups and rewritten files go through a temporary file
-and a rename, and a damaged sfx.clp.en is refused rather than written back. It
+and a rename, and a damaged sfx.clp.en is refused rather than written back. So is an .sdb with
+no .en whose text is Russian: it would become the English backup. It
 leaves both languages installed: every .sdb as .sdb.en (the disc's file, for
 revert), .sdb.en4 (the English with every string on 4 bytes: the talk prompt
 reads a name through a float, which rounds an address to a multiple of 4; the
@@ -86,6 +87,15 @@ CP1251 = {c: ord(c.encode('cp1251')) for c in
 # player's name ("Надя") goes through one, and with 0xFF in it her model fell
 # apart into spikes. 0x9F is free (no icon, no English text uses it).
 CP1251['я'] = 0x9F
+# The Russian letters as the .sdb holds them (CP1251 above): Ё, А-я, ё.
+RU_LETTERS = frozenset(v for c, v in CP1251.items() if c.isalpha())
+
+
+def sdb_russian(ents):
+    """True if a string of ents has two or more Russian letters (cp1251 code
+    points). The disc's English has two strings with one such code each
+    (Español, Français: ñ and ç); every Russian .sdb has many."""
+    return any(sum(1 for c in s if ord(c) in RU_LETTERS) >= 2 for _, _, s in ents)
 
 
 def to_game(text):
@@ -211,7 +221,8 @@ def sdb_probe(h):
 def sdb_insert(ents, slots, extra):
     """ents with extra [(hash, text)] added where 0x5AA00 will look for
     them: the first free slot on each hash's probe. If the count needs a
-    bigger table (table_slots), every entry is placed again. (ents, slots)"""
+    bigger table (table_slots), every entry is placed again. ValueError when a
+    hash's 61 probes are all taken. (ents, slots)"""
     if not extra:
         return ents, slots
     known = {h for _, h, _ in ents}
@@ -223,7 +234,10 @@ def sdb_insert(ents, slots, extra):
     keep = n == slots
     for i, h, s in ents:
         if not keep:
-            i = next(j & (n - 1) for j in sdb_probe(h) if (j & (n - 1)) not in used)
+            i = next((j & (n - 1) for j in sdb_probe(h) if (j & (n - 1)) not in used), None)
+            if i is None:
+                raise ValueError(f'no free slot for hash {h:08x} in a table of {n} '
+                                 f'({len(ents)} strings and {len(extra)} new keys)')
         used.add(i)
         out.append((i, h, s))
     for h, s in extra:
@@ -547,6 +561,18 @@ def names():
     return mod.NAMES
 
 
+def sdb_unbacked(path):
+    """An .sdb that has no .en yet must be a whole one in English: its bytes
+    become the .en, the English that revert and the launcher put back."""
+    try:
+        ents, _ = sdb_read(read_file(path))
+    except ValueError as e:
+        raise ValueError(f'{path}: {e}; restore the .sdb from the disc and delete its .en') from None
+    if sdb_russian(ents):
+        raise ValueError(f'{path}: its text is Russian and there is no {os.path.basename(path)}.en, '
+                         'the English backup; restore the .sdb from the disc and apply again')
+
+
 def sdb_one(path, tr, by_text=False, extra=None, lang='ru'):
     """Rebuild <path> from <path>.en with tr (hash -> Russian, or English text
     -> Russian when by_text), written in cp1251 code points. Keeps the Russian
@@ -555,15 +581,14 @@ def sdb_one(path, tr, by_text=False, extra=None, lang='ru'):
     place: the launcher copies one of them over the .sdb before each start.
     (changed, translated, total)"""
     orig = path + '.en'
+    if not os.path.exists(orig):
+        sdb_unbacked(path)
+        write_file(orig, read_file(path))
     try:
-        if not os.path.exists(orig):
-            sdb_read(read_file(path))          # a whole .sdb, not a cut-off one
-            write_file(orig, read_file(path))
         d = read_file(orig)
         ents, slots = sdb_read(d)
     except ValueError as e:
-        raise ValueError(f'{orig if os.path.exists(orig) else path}: {e}; '
-                         'restore the .sdb from the disc and delete its .en') from None
+        raise ValueError(f'{orig}: {e}; restore the .sdb from the disc and delete its .en') from None
     pad = 2048 if len(d) % 2048 == 0 else 0
     en4 = sdb_write(ents, slots, pad)          # no new keys: English has no SUB_*
     if not by_text:
@@ -1142,8 +1167,8 @@ def run(argv):
         return 0
     if cmd == 'apply':
         # Everything that can refuse does so before the first write: the XBE
-        # (another disc), the translations (file:line), then the fonts (no
-        # Pillow, damaged backup).
+        # (another disc), the translations (file:line), an .sdb in Russian with
+        # no .en, then the fonts (no Pillow, damaged backup).
         lang = argv[3] if len(argv) > 3 else sdb_lang(resx)
         if lang not in ('en', 'ru'):
             print(__doc__)
@@ -1152,6 +1177,11 @@ def run(argv):
         if xbe_patch(xbe, True, dry=True, text_new=tn) < 0:
             return 1
         pre = translations()
+        # An .sdb with no .en becomes its own English backup: one in Russian (a set
+        # copied without its .en) is refused here, before anything is written.
+        for p in [os.path.join(resx, n) for n in SDBS if n in pre[0]] + level_sdbs(resx):
+            if os.path.exists(p) and not os.path.exists(p + '.en'):
+                sdb_unbacked(p)
         f = fonts_apply(resx)
         if f < 0:
             return 1

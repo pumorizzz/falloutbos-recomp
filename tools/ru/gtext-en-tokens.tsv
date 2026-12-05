@@ -1,0 +1,472 @@
+# The % specifiers and button icons of each English gtext.sdb string that has
+# any (the USA disc), in order: hash<TAB>tokens, U+0080..U+008F written \u0082
+# and so on; not the text. tools/test_russian.py H checks the Russian keeps them.
+# Made by: py -3 tools/test_russian.py --write-en-tokens (reads game/resx/gtext.sdb.en)
+003713bb	%d
+00b1f10e	%d
+00db2423	%d
+00db2424	%d
+01c3f7e8	}
+01cee401	}
+01e354c5	\u008f %d
+021f06cc	%d
+03c14e87	\u0085
+0472a1b6	| \u0082 \u0082
+0592f665	}
+06cb39bf	}
+07a65592	}
+09365fc2	}
+096f5184	}
+0a617e17	{
+0a77d540	%u
+0ad89592	%c
+0aed1f59	%d
+0b297641	}
+0b297642	}
+0b473020	}
+0c3b668f	%d
+0da4ec44	}
+0e5f4191	%c
+0e6c3f09	%d
+0e8916a9	%d %% %%
+0efb42e6	\u008f %d
+0ff07921	%d
+1022ea84	\u008f %d \u008f
+1150ecb4	}
+11c3a890	%d
+124cebcd	%d
+12924ede	%u
+1337d564	%c %c %c
+135940ad	}
+13e04515	}
+141c4966	%d
+14b00f4f	%d
+14b429ab	\u008f %d
+14b73c88	%d
+14dff767	~
+1522c22b	\u0085
+1658f96e	%d
+165acbac	}
+17f52ebe	}
+18af7135	}
+1afe049e	}
+1ba9ba41	%d %%
+1c5274fa	}
+1cdda1f0	}
+1cdda1f1	}
+1cdda1f2	}
+1cdda1f7	}
+1d187b33	}
+1d582114	}
+1dbc7360	}
+1dcf030d	} %s
+1efc5f1f	}
+1f7e366f	}
+1f9eb625	}
+1f9eb626	}
+1ff9b773	\u0085
+2241f586	%d
+22816d63	%c
+231df8b2	}
+2329fd54	}
+23894824	%d %% %d %%
+25af15f2	}
+26a9530d	}
+26f31c23	}
+27490f9a	\u0082 \u0082
+275477d6	%d %d
+28a95777	%u %d
+28bb8425	%c
+28da1e56	} %s
+29f98548	%u
+2a6adf98	}
+2a84c5b6	%s
+2a870aaf	}
+2aea6d01	%d
+2b8ee7aa	}
+2ba59232	}
+2bc5dfde	%c %c
+2c1967f4	%c %c
+2c6338dc	%d
+2c71fac4	}
+2e25c349	%d
+2ed669b5	}
+2fc99efc	}
+3123925e	%d %%
+31ea4e3c	} %s
+3323c0b1	}
+346006cc	%c %u %c
+3671dd2a	}
+3689dc39	}
+36cec501	%d %d
+37775d1d	}
+37faadf8	\u008f %d %d
+386e0a67	}
+388a49b0	%s
+3943dfd6	}
+3aee6b47	%d %d
+3d7506df	}
+3e99ae53	%u
+3f9ec7af	}
+3fb2a4f3	}
+4099eaa1	}
+4099eaa2	}
+40d9c12f	%u %d
+412cbb82	{ { {
+421d2961	}
+42a2500b	}
+4338b6d3	}
+4380e2b4	}
+43fdacd8	}
+45295ee4	\u008f
+452a8ece	}
+45e8ee4f	}
+471f7747	%s
+48a308d7	%d
+48acb74e	}
+48c8f714	%d
+4ba8952a	%c %c %c
+4bc3d5e5	%d
+4d3d93c5	}
+4d3d93c6	}
+4dca8afe	}
+4de27a8e	%d %d
+4e26aef2	}
+4e295534	}
+4e624d7c	%d %d
+4e903b6b	}
+4ee6ee9f	}
+4f7ce2b8	}
+4f7ce2b9	}
+4f7ce2bb	}
+4fb59603	%c %c %c
+509e8da2	}
+521a4451	}
+521a4452	}
+523ac438	}
+527799f0	{ { {
+52c0f9a4	%d
+53d5a06a	\u0082 \u0082
+541f7b54	%c
+54aa6132	}
+54cf141a	%c
+55dced19	\u0083 ~
+562d1803	%d
+563a6571	}
+5716e176	%d %d
+573f3c24	\u0084 \u0086
+57795339	}
+5779533a	}
+5779533b	}
+587e6d84	%c %c
+593fa391	%c %c
+59f49fc7	}
+5ac014dc	}
+5b497310	}
+5c3088e7	%d
+5c6de81c	\u0084 \u0086
+5e66cf32	%d
+5e808802	%d %%
+5f1bd913	\u0085 |
+5f6651a8	}
+5f6651aa	}
+5f6651ab	}
+5f67ffa5	}
+5f9d472e	%d
+607ee656	\u008f %d \u008f
+61422290	}
+616a2a9b	\u0085 |
+622850b8	}
+622850b9	}
+622850ba	}
+62d43b9e	%d
+62d8bd5b	\u0082 \u0082
+63111e82	}
+6380c4fc	\u008f %d
+64465dbd	|
+65ca6056	}
+66b18264	}
+66fe3de6	\u008f %d \u008f %d
+69521964	}
+69521966	}
+69fd589a	}
+6a0f66b6	\u0083 ~
+6b6635d1	%d
+6b6635d2	%d
+6b6ba19e	%d
+6b902dd1	{
+6ce8a663	%d
+6d2d7a6a	%u
+6d6c1209	\u008f %d \u008f %d
+704c9241	%d
+70686bd6	%d
+71183a51	%s %d
+716acc6f	|
+7187b419	%d
+718dd578	}
+7228b085	\u0084 \u0086
+725e9b7f	}
+73351370	%d
+734ac488	%d %%
+743f6c23	%d
+75defb74	%d
+783ff406	}
+78527600	}
+7869e670	}
+7869e671	}
+7869e673	}
+79036668	%c
+79070521	%d
+797c80b6	}
+7b14a8af	}
+7c412721	%c %c
+7c931d6a	}
+7cc81049	~ {
+7eb732c4	\u008f %d \u008f %d
+7fe3a973	\u0085
+808295c8	%d
+8096023a	}
+8177c600	%c %c
+83149094	\u008f %d
+835e5761	}
+83ad893b	%d
+83f20f2c	\u0085
+840c3f2f	%s
+84309d74	%d
+844e4e43	}
+848d5aaa	\u008f %d \u008f
+84efd983	%d %c %c
+8503f3f1	{
+850b539a	%d %%
+8547d69b	}
+864de70a	%d %%
+866a2eaa	\u0084 \u0086
+86bc1610	%d
+86c59642	}
+86e51108	%d
+87589f6e	}
+8773ed23	%d
+896a5ab3	}
+8990fc05	%d
+89c8691d	%d %u
+8a601db4	%d
+8a73d116	}
+8ac52e0d	}
+8ad04f18	%u
+8ba2896d	%c
+8bce614e	}
+8c89ebb3	}
+8dba3283	}
+8e06e173	}
+8f0696d4	%d %%
+8f0a7805	%d
+901d09a6	%c %c
+90d572b7	%d
+913fcf09	}
+9177686f	\u008f %d
+91919301	%d
+91cd495c	}
+91cd5fde	}
+9227ceac	}
+942075ce	}
+9436a35c	}
+94ee70e6	\u0083 ~
+950ba97e	\u008f %d
+9548614c	\u008f %d
+95bd92af	%d
+95f72970	}
+96943535	}
+9a01338c	\u008f %d \u008f
+9a327c90	}
+9a327c92	}
+9a327c93	}
+9a327c94	}
+9a327c95	}
+9b06e0f8	%c %c %c
+9bb274a2	}
+9c54142e	%s %d
+9cfe8744	%c %c %c
+9dfe5467	%d
+9e6043ee	%u
+9f50af54	}
+9fa99f0f	}
+a03bbde5	}
+a03bbde6	}
+a106b0fe	%d
+a115a58b	}
+a351dc8a	\u0084 \u0086
+a3ab902e	}
+a3d5db7f	}
+a687a1ee	\u008f %d %d
+a7df3b5b	} %s
+a8315ddd	%d %d
+a8864630	}
+aa5c578e	}
+aab6f6d1	}
+abc8def8	}
+abd17385	%d
+abfe3313	\u008f %d
+ac69f8da	\u008f %d \u008f
+ad13e9c4	}
+ad4e25e3	~ ~
+ae2568c6	}
+aeae39c7	}
+aeb00635	%d %%
+aeba2e85	%c %c
+aee019e3	%d
+af3414bd	%d
+af3414be	%d %d
+af761a5d	| \u0082 \u0082
+af78ecdb	%d
+afb28e7d	}
+b0321002	}
+b116136b	}
+b17c2e75	}
+b17c2e76	}
+b22f3033	%d
+b4666e7f	}
+b4f4d192	}
+b4f4d193	}
+b4f4d194	}
+b4f4d195	}
+b4f4d196	}
+b519d0cc	}
+b5375526	\u0085 |
+b71ba31e	%s
+b77232b9	}
+b8d2eb8b	}
+b9b53cd1	%c
+bb29b1c4	%d %%
+bca19fdd	}
+bcdf088f	}
+be247c91	}
+bf3f08e3	\u0085
+c020f0e1	%d
+c023f874	}
+c0ac18fc	}
+c0b0488a	%c
+c1376f87	}
+c13868d7	}
+c16a4d9c	|
+c19f3395	} %d
+c21ed5e2	\u0085 |
+c32c89b7	}
+c4a4779f	%d
+c4a85867	}
+c584a943	}
+c6a1c1f1	%c %c
+c7649841	}
+c7ad7aec	}
+c7dff8f3	%c
+c7e8ccf8	}
+c8c3b42b	%d
+c96178f9	%d %d
+c9788086	%d
+ca683f9c	}
+cd249f86	}
+cd4e921b	~ |
+cd4eff29	}
+cd8fed6f	%d
+cde2f282	%d
+ce1e3e61	}
+ce1e3e62	}
+cea651b6	\u0084 \u0086
+cf77ae20	}
+d07dc016	}
+d1040484	}
+d14b4615	}
+d161b390	%d %d
+d22a847c	}
+d22a847f	}
+d300c17a	%d %%
+d308ae27	}
+d3246696	%d
+d342eaf4	}
+d3e1c345	~
+d3fe0d7b	}
+d46cfab0	%d
+d47ce985	%d %d
+d486fc2a	}
+d4871891	%d %%
+d4d59c8e	~
+d500fd64	%d
+d539feac	%d
+d605ec60	}
+d661e17f	%d
+d6a6e57c	\u008f %d \u008f
+d7153fbc	\u008f %d
+d740e9af	}
+d7eed9a9	}
+d9ed06c8	}
+d9ed06cd	}
+daa22f52	%d %%
+dc362830	}
+dc5101bb	%d
+dd102fb4	}
+de2dffcb	%d
+de525541	}
+de88b18e	%d
+deda5abd	}
+df24d97c	\u0085 \u0086 {
+df88a112	}
+dfee20c5	%s
+e001ef69	~ ~
+e00b0c96	}
+e0242eac	}
+e0a9f028	}
+e1780e8f	}
+e2347cd0	}
+e2347cd2	}
+e2347cd3	}
+e2347cd5	}
+e38ca0fb	}
+e405e735	}
+e418e743	}
+e45ed0fa	%c
+e48f5175	}
+e4963f68	%d
+e566eb4c	}
+e566eb4e	}
+e566eb4f	}
+e6742320	%u
+e753e5a8	%d %%
+e7dcc909	}
+e8799579	%d %c %c
+e88216e5	%s
+e97f8174	}
+eb10923e	%d
+eb5b5d21	\u0084 \u0086
+ec583130	%d %d
+ec97f3df	%c %c
+ec98c07e	}
+ed51a945	}
+edbb110a	}
+f19437cf	%u
+f1fe5273	\u0083 ~
+f20d7a5b	\u0085
+f286adb4	}
+f286adb5	}
+f286adb6	}
+f3c7e528	}
+f3da2256	%d %%
+f4addd73	}
+f587b519	\u0082 \u0082
+f6fb9851	%d
+f70e285a	%d
+f74018f0	%d
+f7e78556	}
+f7f9f0b0	%d %d
+f7f9f0b3	%d %% %d
+f83bf0d6	%d
+f88957cd	}
+f8a881d3	~
+f982c438	}
+f982c43b	}
+faf9aee9	%c %c
+fb7f6beb	%d
+fc3c0d7f	}
+fd47be29	}
+fdd34d4d	%c %c
+ffb834b3	%d
+ffc53a7e	%s %f
+ffe8c14b	}

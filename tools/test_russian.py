@@ -16,12 +16,25 @@ A, B and C need no data, D no data either (a temporary tree), E a copy of
 game/default.xbe.en or game/default.xbe (missing: SKIP). F (.sdb.en4, the
 language in place, revert) needs no data, G reads the .sdb.en of game/ (without
 them SKIP). Nothing here writes into game\\.
+
+H (the translation's invariants) reads only tools/ru; H5 compares
+tools/ru/gtext-en-tokens.tsv with game/resx/gtext.sdb.en (without it SKIP). I
+(sdb_insert's probing), J (the fonts in sfx.clp) and K (an .sdb in Russian
+without .en) need no data: synthetic files in a temporary directory.
+`py -3 tools/test_russian.py --write-en-tokens` writes
+tools/ru/gtext-en-tokens.tsv from game/resx/gtext.sdb.en (read only) and exits.
 """
+import collections
+import io
 import os
+import re
 import shutil
 import struct
 import sys
 import tempfile
+import zlib
+
+sys.stdout.reconfigure(errors='backslashreplace')   # U+0080..U+008F in the details, on a cp1251 console
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -51,6 +64,66 @@ def raises(fn, *needles):
     except ValueError as e:
         return str(e) if all(n in str(e) for n in needles) else None
     return None
+
+
+FMT = re.compile(r'%[-+0-9.]*[a-zA-Z%]')
+ICON_ART = ('\x85', '\x8f')     # an ellipsis or a quote in prose more often than an icon (scratch/ru/check.py)
+EN_TOKENS = os.path.join(ROOT, 'tools', 'ru', 'gtext-en-tokens.tsv')
+
+
+def tokens(s):
+    """The % specifiers and the button icons ({ | } ~, U+0080..U+008F) of s, in order."""
+    out, i = [], 0
+    while i < len(s):
+        m = FMT.match(s, i)
+        if m:
+            out.append(m.group())
+            i = m.end()
+            continue
+        if s[i] in '{|}~' or 0x80 <= ord(s[i]) <= 0x8F:
+            out.append(s[i])
+        i += 1
+    return out
+
+
+def tok_str(t):
+    return ' '.join('\\u%04x' % ord(x) if len(x) == 1 and 0x80 <= ord(x) <= 0x8F else x for x in t)
+
+
+def en_tokens_from_game():
+    p = os.path.join(ROOT, 'game', 'resx', 'gtext.sdb.en')
+    if not os.path.isfile(p):
+        return None
+    ents, _ = russian.sdb_read(russian.read_file(p))
+    return {h: tokens(s) for _, h, s in ents if tokens(s)}
+
+
+def en_tokens_file():
+    out = {}
+    with open(EN_TOKENS, encoding='utf-8') as f:
+        for line in f:
+            line = line.rstrip('\r\n')
+            if not line or line.startswith('#'):
+                continue
+            h, _, t = line.partition('\t')
+            out[int(h, 16)] = [chr(int(x[2:], 16)) if x.startswith('\\u') else x for x in t.split(' ')]
+    return out
+
+
+if len(sys.argv) > 1 and sys.argv[1] == '--write-en-tokens':
+    tk = en_tokens_from_game()
+    if tk is None:
+        print('russian: no game/resx/gtext.sdb.en')
+        sys.exit(1)
+    with open(EN_TOKENS, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# The % specifiers and button icons of each English gtext.sdb string that has\n'
+                '# any (the USA disc), in order: hash<TAB>tokens, U+0080..U+008F written \\u0082\n'
+                '# and so on; not the text. tools/test_russian.py H checks the Russian keeps them.\n'
+                '# Made by: py -3 tools/test_russian.py --write-en-tokens (reads game/resx/gtext.sdb.en)\n')
+        for h in sorted(tk):
+            f.write('%08x\t%s\n' % (h, tok_str(tk[h])))
+    print(f'russian: {len(tk)} strings -> {EN_TOKENS}')
+    sys.exit(0)
 
 
 print('A  tsv_read')
@@ -441,6 +514,402 @@ else:
             check(pos and all(i % 4 == 0 for i in pos), f'G CRB_1a: {s} starts on 4 bytes in .en4', str(pos))
     else:
         print('  SKIP  no CRB_1a.sdb.en')
+
+print('H  the translation (tools/ru only)')
+RU_DIR = os.path.join(ROOT, 'tools', 'ru')
+
+
+def tsv_lines(path):             # [(line, hash)] of the text lines, as tsv_read reads them
+    out = []
+    with open(path, encoding='utf-8') as f:
+        for n, line in enumerate(f, 1):
+            line = line.rstrip('\r\n')
+            if line and not line.startswith('#'):
+                out.append((n, int(line.partition('\t')[0], 16)))
+    return out
+
+
+gfiles = ([os.path.join(RU_DIR, 'gtext.tsv')] if os.path.exists(os.path.join(RU_DIR, 'gtext.tsv')) else []) \
+    + [os.path.join(RU_DIR, 'gtext', f) for f in sorted(os.listdir(os.path.join(RU_DIR, 'gtext')))
+       if f.endswith('.tsv')]
+other_files = [os.path.join(RU_DIR, n) for n in ('global.tsv', 'deftexte.tsv') if os.path.exists(os.path.join(RU_DIR, n))]
+
+
+def rel(p):
+    return os.path.relpath(p, ROOT)
+
+
+# H1: translations() takes the last line of a hash silently
+dups = []
+where = {}                       # hash -> file:line of gtext
+for group in ([gfiles], [[f] for f in other_files]):
+    for files in group:
+        seen = {}
+        for p in files:
+            for n, h in tsv_lines(p):
+                loc = f'{rel(p)}:{n}'
+                if h in seen:
+                    dups.append(f'{h:08x} {seen[h]} and {loc}')
+                seen[h] = loc
+                if files is gfiles:
+                    where[h] = loc
+check(not dups, 'H1 no hash twice (gtext files together; global, deftexte each)', repr(dups[:3]))
+
+# H2: characters the fonts have
+texts = []                       # (where, text)
+for p in gfiles + other_files:
+    for h, t in russian.tsv_read(p).items():
+        texts.append((f'{rel(p)} {h:08x}', t))
+for k, t in russian.names().items():
+    texts.append((f'names {k!r}', t))
+for k, t in russian.GTEXT_NEW_KEYS.items():
+    texts.append((f'GTEXT_NEW_KEYS {k}', t))
+subs = []                        # (movies.tsv:line, text)
+with open(os.path.join(RU_DIR, 'movies.tsv'), encoding='utf-8') as f:
+    for n, line in enumerate(f, 1):
+        line = line.rstrip('\r\n')
+        if not line or line.startswith('#'):
+            continue
+        parts = line.split('\t')
+        if len(parts) >= 4:
+            subs.append((f'movies.tsv:{n}', parts[3].replace('\\n', '\n')))
+texts += subs
+bad = []
+for w, t in texts:
+    odd = sorted({c for c in t if not (c == '\n' or 0x20 <= ord(c) <= 0x7E or c in russian.CP1251
+                                       or c in '«»' or 0x80 <= ord(c) <= 0x8F)})
+    if odd or any(ord(c) > 0xFF for c in russian.to_game(t)):
+        bad.append(f'{w} {odd!r}')
+check(not bad, f'H2 {len(texts)} texts: only characters the fonts draw', repr(bad[:3]))
+
+# H3: the 8-bit subtitle path
+bad = [w for w, t in subs if any(c in t for c in '«»()')]
+check(not bad, f'H3 {len(subs)} subtitles: no guillemets or parentheses', repr(bad[:3]))
+
+# H4: % specifiers in order, button icons, against the English
+en = en_tokens_file()
+ru_all = {}
+for p in gfiles:
+    ru_all.update(russian.tsv_read(p))
+order, icons_bad, icon85 = [], [], []
+for h, t in ru_all.items():
+    want, got = en.get(h, []), tokens(t)
+    if [x for x in want if x[0] == '%'] != [x for x in got if x[0] == '%']:
+        order.append(f'{h:08x} {where.get(h)} {want} -> {got}')
+    ic = lambda tl: collections.Counter(x for x in tl if x[0] != '%' and x not in ICON_ART)
+    if ic(want) != ic(got):
+        icons_bad.append(f'{h:08x} {where.get(h)} {want} -> {got}')
+    if ('\x85' in want and re.search('нажм|кноп|курок', t.lower())
+            and want.count('\x85') != got.count('\x85')):
+        icon85.append(f'{h:08x} {where.get(h)}')
+check(not order, f'H4 {len(ru_all)} strings: the order of % specifiers is the English\'s', repr(order[:3]))
+check(not icons_bad, 'H4 the button icons are the English\'s', repr(icons_bad[:3]))
+check(not icon85, 'H4 the icon U+0085 is kept where the text speaks of pressing', repr(icon85[:3]))
+
+# H5: the fingerprint is the disc's
+g = en_tokens_from_game()
+if g is None:
+    print('  SKIP  H5 no game/resx/gtext.sdb.en')
+else:
+    f = en_tokens_file()
+    diff = sorted(h for h in set(g) | set(f) if g.get(h) != f.get(h))
+    check(not diff, "H5 tools/ru/gtext-en-tokens.tsv is the disc's",
+          repr([(f'{h:08x}', g.get(h), f.get(h)) for h in diff[:3]]))
+
+print('I  sdb_insert puts a key where 0x5AA00 looks')
+
+
+def game_probe(key, n):          # 0x5AA00 (wiki game-data-text-fonts): slot h & (n-1), then
+    h, out = key, []             # h = (h << 5) ^ (~h >> 27) on 32 bits, 61 tries in all
+    for _ in range(61):
+        out.append(h & (n - 1))
+        h = ((h << 5) & 0xFFFFFFFF) ^ ((h ^ 0xFFFFFFFF) >> 27)
+    return out
+
+
+def game_find(table, n, key):    # table {slot: hash}
+    return next((s for s in game_probe(key, n) if table.get(s) == key), None)
+
+
+# I1: five strings and a key fit the 16 slots; the key lands on the third slot of its chain.
+# The key is the first from 0x0BADF00D whose chain leaves the first slot for another one than
+# a probe with ~h >> 26 would (a wrong shift would put the key elsewhere, on a free slot).
+def game_probe_alt(key, n):      # the same with the wrong shift
+    h, out = key, []
+    for _ in range(61):
+        out.append(h & (n - 1))
+        h = ((h << 5) & 0xFFFFFFFF) ^ ((h ^ 0xFFFFFFFF) >> 26)
+    return out
+
+
+K = 0x0BADF00D
+for K in range(0x0BADF00D, 0x0BADF00D + 4096):
+    chain = list(dict.fromkeys(game_probe(K, 16)))
+    if len(chain) < 3:
+        continue
+    rest = [s for s in range(16) if s not in chain[:3]][:3]
+    busy = set(chain[:2]) | set(rest)
+    if next(s for s in game_probe_alt(K, 16) if s not in busy) != chain[2]:
+        break
+check(len(chain) >= 3 and K != 0x0BADF00D + 4095, 'I1 precondition: a key whose chain the wrong shift would change',
+      f'{K:08x} {chain}')
+if len(chain) >= 3:
+    ents = [(chain[0], 0x101, 'a'), (chain[1], 0x202, 'b'),
+            (rest[0], 0x303, 'c'), (rest[1], 0x404, 'd'), (rest[2], 0x505, 'e')]
+    out, n = russian.sdb_insert(ents, 16, [(K, 'k')])
+    check(n == 16 and out[:5] == ents, 'I1 the table stays, the strings stay', f'{n}')
+    check(len(out) == 6 and out[5][:2] == (chain[2], K), 'I1 the key is on the third slot of its chain',
+          repr(out[5:]))
+    check(game_find({i: h for i, h, _ in out}, 16, K) == chain[2], 'I1 the game finds it')
+
+# I2: eleven keys need 32 slots: every string is placed again
+hs = [0x1000 + i * 0x01010101 for i in range(10)]
+t16, ents = {}, []
+for i, h in enumerate(hs):
+    s = next(s for s in game_probe(h, 16) if s not in t16)
+    t16[s] = h
+    ents.append((s, h, 's%d' % i))
+out, n = russian.sdb_insert(ents, 16, [(0xCAFEBABE, 'z')])
+tab = {i: h for i, h, _ in out}
+check(n == 32 and len(out) == 11 and len(tab) == 11, 'I2 32 slots, every slot its own', f'{n} {len(tab)}')
+check(all(game_find(tab, 32, h) is not None for h in hs + [0xCAFEBABE]), 'I2 the game finds all 11')
+check(sorted(russian.sdb_read(russian.sdb_write(out, n, 0))[0]) == sorted(out),
+      'I2 the file written reads back the same')
+
+# I3: a key that is there already
+check(raises(lambda: russian.sdb_insert([(0, 5, 'x')], 4, [(5, 'y')]), 'already in the table') is not None,
+      'I3 a key already in the table is refused')
+
+# I4: no free slot is a ValueError, not a StopIteration
+try:
+    russian.sdb_insert([(i, 0x12345678, 'x') for i in range(200)], 1, [(0x9ABCDEF0, 'y')])
+    check(False, 'I4 a full probe chain is a ValueError', 'no exception')
+except ValueError as e:
+    check('no free slot' in str(e), 'I4 a full probe chain is a ValueError', str(e))
+except Exception as e:  # noqa: BLE001
+    check(False, 'I4 a full probe chain is a ValueError', type(e).__name__)
+
+# I4b: the same through the extra loop (the table stays): the key's whole chain is taken
+def chain_of(y, n):
+    return list(dict.fromkeys(game_probe(y, n)))
+
+
+Y, YN = next((y, n_) for n_ in (16, 32, 64) for y in range(0x40000000, 0x40004000)
+             if russian.table_slots(len(chain_of(y, n_)) + 1) == n_)
+taken = chain_of(Y, YN)
+try:
+    russian.sdb_insert([(s_, 0x700 + s_, 'x') for s_ in taken], YN, [(Y, 'y')])
+    check(False, 'I4b a full chain in the extra loop is a ValueError', 'no exception')
+except ValueError as e:
+    check('no free slot' in str(e), 'I4b a full chain in the extra loop is a ValueError', str(e))
+except Exception as e:  # noqa: BLE001
+    check(False, 'I4b a full chain in the extra loop is a ValueError', type(e).__name__)
+
+print('J  the fonts written into sfx.clp (synthetic clump)')
+try:
+    import PIL.Image  # noqa: F401
+    have_pil = True
+except ImportError:
+    have_pil = False
+if not have_pil or not os.path.exists(russian.font_ttf()):
+    print('  SKIP  J no Pillow or no tools/ru/fonts/PT_Sans-Web-Bold.ttf')
+else:
+    def make_font():
+        """A small .fnt as in sfx.clp: 'H' (cap 13 px, as gamefonta) and 'x' (9 px) in white
+        on a 256x32 P8 atlas (fmt 0xC044), hard edges, no kerning."""
+        w, h = 256, 32
+        pal = [0] * 256
+        pal[1] = 0xFFFFFFFF
+        pal[2] = 0xFF000000
+        px = bytearray(w * h)
+
+        def ink(x0, rows, cols):
+            for y in rows:
+                for x in cols:
+                    px[y * w + x0 + x] = 1
+        ink(0, range(1, 14), (2, 3, 8, 9))
+        ink(0, (7,), range(2, 10))                      # H, box 12x16 at x 0
+        ink(16, range(5, 14), range(3, 9))              # x, box 12x16 at x 16
+        glyphs = [(ord('H'), 0, 12, 0, 16, 6, 12, -1), (ord('x'), 16, 28, 0, 16, 6, 12, -1)]
+        cmap = bytearray(512)
+        struct.pack_into('<H', cmap, ord('x') * 2, 1)
+        g = 0x14 + len(cmap)
+        k = g + 16 * len(glyphs)
+        head = struct.pack('<HHIIII', len(glyphs), 8, 0, g, k, k)
+        tex = struct.pack('<HHII', w, h, 0xC044, 0x38) + bytes(0x38 - 12)
+        return (head + cmap + b''.join(struct.pack('<Hhhhhhhh', *x) for x in glyphs)
+                + tex + struct.pack('<256I', *pal) + bytes(px))
+
+    def make_clump(files):
+        """A PMLC clump of {name: bytes}: header, the table of contents at sector 1,
+        each file from a 4 KB sector of its own; the last file not padded (the end off 4 KB)."""
+        slots = russian.table_slots(len(files))
+        toc = bytearray(slots * 20)
+        body = bytearray()
+        names_ = list(files)
+        for j, name in enumerate(names_):
+            sec = 2 + len(body) // 4096
+            hh = russian.name_hash(name)
+            i = hh & (slots - 1)
+            while struct.unpack_from('<I', toc, i * 20)[0]:
+                i = (i + 1) & (slots - 1)
+            struct.pack_into('<5I', toc, i * 20, hh, sec, 0, len(files[name]), 0)
+            body += files[name] + (bytes(-len(files[name]) % 4096) if j < len(names_) - 1 else b'')
+        hdr = struct.pack('<6I', 0x434C4D50, 0, 1, zlib.crc32(toc), len(files), 0)
+        return hdr + bytes(4096 - 24) + bytes(toc) + bytes(4096 - len(toc)) + bytes(body), len(toc)
+
+    def up4k(n):
+        return n + (-n % 4096)
+
+    fb = make_font()
+    files = {n: fb for n in russian.FONTS}
+    files['other.bin'] = bytes(range(100))
+    orig, tl = make_clump(files)
+    with tempfile.TemporaryDirectory() as t:
+        resx = os.path.join(t, 'resx')
+        os.mkdir(resx)
+        clp = os.path.join(resx, 'sfx.clp')
+        bak = clp + '.en'
+
+        def put(b):
+            with open(clp, 'wb') as f:
+                f.write(b)
+
+        def cur():
+            return russian.read_file(clp)
+        put(orig)
+
+        # J1: the first apply
+        r = russian.fonts_apply(resx)
+        new = cur()
+        j1 = new
+        check(r == 1 and os.path.exists(bak), 'J1 first apply returns 1 and keeps sfx.clp.en', f'{r}')
+        check(russian.clp_backup(bak) == (len(orig), orig[:24], orig[4096:4096 + tl]),
+              'J1 the backup holds the size, header and table of contents')
+        check(new[24:4096] == orig[24:4096] and new[4096 + tl:len(orig)] == orig[4096 + tl:],
+              'J1 only the header, the table and the end are written')
+        try:
+            _, _, ntoc, nslots = russian.clp_toc(io.BytesIO(new))
+            check(True, 'J1 the new table of contents passes its CRC')
+            total = up4k(len(orig))
+            ok = True
+            for name in russian.FONTS:
+                _, (_, sec, _, n, _) = russian.clp_find(ntoc, nslots, name)
+                font = russian.Font(new[sec * 4096:][:n])
+                codes = {g[0] for g in font.glyphs}
+                gi = font.cmap[0xC0 * 2] | (font.cmap[0xC0 * 2 + 1] << 8)
+                ok = ok and sec * 4096 >= len(orig) and 0x410 in codes and 0xC0 in codes \
+                    and font.glyphs[gi][0] == 0xC0 and font.glyph(ord('H')) == russian.Font(fb).glyph(ord('H'))
+                total += up4k(n)
+            check(ok, 'J1 each font: after the old end, with the Cyrillic glyphs, cmap[0xC0] set, H kept')
+            check(len(new) == total, 'J1 the length is the old end up to 4 KB plus the fonts', f'{len(new)} {total}')
+            _, (_, sec, _, n, _) = russian.clp_find(ntoc, nslots, 'other.bin')
+            check(new[sec * 4096:][:n] == files['other.bin'], 'J1 the other file is untouched')
+        except (ValueError, KeyError, IndexError) as e:
+            check(False, 'J1 the new clump reads', repr(e))
+
+        # J2: nothing to do
+        snap = (cur(), os.stat(clp).st_mtime_ns, russian.read_file(bak), os.stat(bak).st_mtime_ns)
+        r = russian.fonts_apply(resx)
+        check(r == 0 and snap == (cur(), os.stat(clp).st_mtime_ns, russian.read_file(bak),
+                                  os.stat(bak).st_mtime_ns),
+              'J2 the second apply returns 0 and writes nothing', f'{r}')
+
+        # J3: a cut-off apply is finished from the backup
+        put(j1[:4096] + orig[4096:4096 + tl] + j1[4096 + tl:])
+        r = russian.fonts_apply(resx)
+        check(r == 1 and cur() == j1, 'J3a a table written back (CRC fails): apply redoes it', f'{r}')
+        put(j1[:up4k(len(orig))])
+        r = russian.fonts_apply(resx)
+        check(r == 1 and cur() == j1, 'J3b the fonts cut off: apply writes them again', f'{r}')
+
+        # J4: Cyrillic already there and no backup
+        os.rename(bak, bak + '.keep')
+        r = russian.fonts_apply(resx)
+        check(r == -1 and cur() == j1 and not os.path.exists(bak),
+              'J4 Cyrillic without sfx.clp.en: -1, nothing written', f'{r}')
+        os.rename(bak + '.keep', bak)
+
+        # J5: revert
+        r = russian.fonts_revert(resx)
+        check(r == 1 and cur() == orig and not os.path.exists(bak),
+              'J5 revert puts the clump back byte for byte and removes the backup', f'{r}')
+        check(russian.fonts_revert(resx) == 0, 'J5 a second revert does nothing')
+
+        # J6: a damaged backup
+        r = russian.fonts_apply(resx)
+        with open(bak, 'r+b') as f:
+            f.truncate(16)
+        check(r == 1 and raises(lambda: russian.fonts_apply(resx), 'damaged') is not None,
+              'J6 a damaged backup: apply refuses')
+        check(raises(lambda: russian.fonts_revert(resx), 'damaged') is not None,
+              'J6 a damaged backup: revert refuses')
+        check(cur() == j1, 'J6 sfx.clp is untouched')
+
+print('K  an .sdb in Russian with no .en')
+ru_ents = [(0, 1, russian.to_game('Привет, мир')), (1, 2, 'Hello')]
+ru_bytes = russian.sdb_write(ru_ents, russian.table_slots(2), 0)
+en_ents = [(0, 1, 'Español'), (1, 2, 'Français'), (2, 3, 'Hello')]
+en_bytes = russian.sdb_write(en_ents, russian.table_slots(3), 0)
+check(russian.sdb_russian(ru_ents) and not russian.sdb_russian(en_ents),
+      'K0 two Russian letters in a string make it Russian; Español and Français do not')
+with tempfile.TemporaryDirectory() as t:
+    p = os.path.join(t, 'gtext.sdb')
+    with open(p, 'wb') as f:
+        f.write(ru_bytes)
+    check(raises(lambda: russian.sdb_one(p, {}), p, 'Russian') is not None,
+          'K1 sdb_one refuses a Russian .sdb with no .en')
+    check(not any(os.path.exists(p + s) for s in ('.en', '.en4', '.ru')) and russian.read_file(p) == ru_bytes,
+          'K1 nothing written')
+    with open(p, 'wb') as f:
+        f.write(en_bytes)
+    try:
+        russian.sdb_one(p, {})
+        check(russian.read_file(p + '.en') == en_bytes, 'K2 English with Español and Français: .en is the file')
+    except ValueError as e:
+        check(False, 'K2 English with Español and Français is accepted', str(e))
+
+names = ('RU', 'MOVIES', 'xbe_patch', 'fonts_apply', 'xbe_variants', 'sdb_apply', 'write_file')
+saved = {n: getattr(russian, n) for n in names}
+calls = []
+try:
+    for tag, gt_bytes, gt_en, lvl_bytes in (('K3', ru_bytes, False, None), ('K4', en_bytes, True, ru_bytes)):
+        with tempfile.TemporaryDirectory() as t:
+            ru = os.path.join(t, 'ru')
+            os.mkdir(ru)
+            write(os.path.join(ru, 'global_names.py'), 'NAMES = {}\n')
+            write(os.path.join(ru, 'gtext.tsv'), '00000001\tтест\n')
+            resx = os.path.join(t, 'resx')
+            os.mkdir(resx)
+            with open(os.path.join(t, 'default.xbe'), 'wb') as f:
+                f.write(b'XBEH' + bytes(60))
+            with open(os.path.join(resx, 'gtext.sdb'), 'wb') as f:
+                f.write(gt_bytes)
+            if gt_en:
+                with open(os.path.join(resx, 'gtext.sdb.en'), 'wb') as f:
+                    f.write(gt_bytes)
+            if lvl_bytes:
+                lv = os.path.join(resx, 'c1', 'TEST')
+                os.makedirs(lv)
+                with open(os.path.join(lv, 'TEST.sdb'), 'wb') as f:
+                    f.write(lvl_bytes)
+            russian.RU = ru
+            russian.MOVIES = os.path.join(t, 'no-movies.tsv')
+            del calls[:]
+            russian.xbe_patch = lambda xbe, to_new, dry=False, text_new=None: calls.append(('xbe_patch', dry)) or 0
+            russian.fonts_apply = lambda r: calls.append(('fonts_apply',)) or 0
+            russian.xbe_variants = lambda xbe: calls.append(('xbe_variants',)) or 0
+            russian.sdb_apply = lambda r, pre, lang='ru': calls.append(('sdb_apply',)) or 0
+            russian.write_file = lambda path, data: calls.append(('write_file', path))
+            rc = russian.main(['russian.py', 'apply', resx])
+            kinds = [c[0] for c in calls]
+            check(rc == 1 and 'fonts_apply' not in kinds and 'xbe_variants' not in kinds
+                  and 'sdb_apply' not in kinds and 'write_file' not in kinds
+                  and not any(c[0] == 'xbe_patch' and not c[1] for c in calls),
+                  f'{tag} apply refuses before the first write', f'rc {rc} {calls}')
+finally:
+    for n, v in saved.items():
+        setattr(russian, n, v)
 
 print(f'russian: {"OK" if not failures else f"{failures} FAILED"}')
 sys.exit(1 if failures else 0)
