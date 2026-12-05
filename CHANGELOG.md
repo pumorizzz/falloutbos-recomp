@@ -5,6 +5,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed (Russian level names, 2026-12-06)
+- 60 level names in Russian: the "go to" prompt, save names and the save list. No
+  code change (the game narrows a name to its low byte and widens it with
+  `movzx`, cp1251 code points survive). Old English saves load as before (a save
+  is found by its folder; its body holds level ids). `tools/test_russian.py` H6
+  (at most 28 characters, level ids stay English). Re-run
+  `py -3 tools/russian.py apply`.
+
 ### Fixed (the port's own debt, 2026-12-05)
 - `fobos.log` on the Steam Deck (`log=` in `fobos.ini`) has the port's start-up
   lines now: the banner, `XBE loaded`, `Aspect ...`, `Xbox memory mapped ...`,

@@ -113,7 +113,10 @@ Switching back and forth needs no rebuild.
   "Pick up %s", the XBE's own strings, save names), so the text goes in as cp1251
   code points rather than U+04xx, and the fonts draw those codes with Cyrillic.
   `я` uses 0x9F, not cp1251's 0xFF: the player's name passes through a path that
-  reads 0xFF as -1, and Nadia's model fell apart.
+  reads 0xFF as -1, and Nadia's model fell apart. Level names are translated too:
+  a save takes the level's name through bytes and back (low byte, then `movzx`),
+  which a cp1251 code point survives; the save list keeps 32 bytes of a name (minus the NUL and the " N" suffix), so a
+  level name has at most 28 characters (`test_russian.py` H6).
 - **Fonts:** 71 glyphs (А–я, Ё, ё, « » – — №) are added to the game's three fonts
   inside `sfx.clp`. They are drawn from PT Sans (SIL OFL, `tools/ru/fonts`) in the
   fonts' own style, with the same white face and 1 px outline.
@@ -130,7 +133,7 @@ Switching back and forth needs no rebuild.
   code, the XBE's strings in either language); before each start the launcher
   copies the chosen `.sdb` set into place and sets only those strings in `default.xbe`, so the
   code in it (16:9 or 4:3) stays as it is.
-- **Stays English:** level names (save names), the folder name of each level
+- **Stays English:** the folder name of each level
   (`TUTORIAL` is a path), the compass letters (N/S/E/W), the drive name on the
   save screen, text drawn into textures, the songs in the movies, and the
   credits' names, songs and music rights.

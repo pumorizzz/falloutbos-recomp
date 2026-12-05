@@ -18,7 +18,10 @@ language in place, revert) needs no data, G reads the .sdb.en of game/ (without
 them SKIP). Nothing here writes into game\\.
 
 H (the translation's invariants) reads only tools/ru; H5 compares
-tools/ru/gtext-en-tokens.tsv with game/resx/gtext.sdb.en (without it SKIP). I
+tools/ru/gtext-en-tokens.tsv with game/resx/gtext.sdb.en (without it SKIP). H6: the
+60 level names (gtext keyed by the game's wide hash 0x14BE0 of the level id) are
+translated, at most 28 characters, and the strings whose text is a level id stay
+English. I
 (sdb_insert's probing), J (the fonts in sfx.clp) and K (an .sdb in Russian
 without .en) need no data: synthetic files in a temporary directory.
 `py -3 tools/test_russian.py --write-en-tokens` writes
@@ -615,6 +618,51 @@ else:
     diff = sorted(h for h in set(g) | set(f) if g.get(h) != f.get(h))
     check(not diff, "H5 tools/ru/gtext-en-tokens.tsv is the disc's",
           repr([(f'{h:08x}', g.get(h), f.get(h)) for h in diff[:3]]))
+
+# H6: the level names (a save is named after its level, "Go to %s?" shows it)
+LEVEL_IDS = ('TUTORIAL TOWN_1a BAR WAREHOUSE_1 WAREHOUSE_2 WAREHOUSE_3 WAREHOUSE_BOSS CRATER_1 '
+             'CRATER_2 CRATER_BOSS TOWN_1b TOWN_2 TOWN_3 TOWN_4 TOWN_5 TOWN_6 MILL_1 MILL_2 MILL_3 '
+             'MILL_4 MILL_BOSS BRIDGE_1 BRIDGE_2 PIT DOCKS_1 DOCKS_2 DOCKS_3 DOCKS_BOSS VTWAREHOUSE_1 '
+             'VTWAREHOUSE_2 VTWAREHOUSE_BOSS RESIDENCE_1 RESIDENCE_2 RESIDENCE_3 RESIDENCE_BOSS GARDEN '
+             'FACILITIES_1 FACILITIES_2 FACILITIES_3 FACILITIES_BOSS RUINS_1 RUINS_2 RUINS_3 RUINS_BOSS '
+             'LAB_1 LAB_1b LAB_2a LAB_2b LAB_3a LAB_3b LAB_4 LAB_BOSSa LAB_BOSSb CARB_1a CARB_1b CARB_2 '
+             'CARB_3 CARB_4 CARB_5 CARB_6').split()
+# the gtext strings whose text is a level id (the id is a folder name, TUTORIAL is a path)
+LEVEL_ID_TEXT = [int(x, 16) for x in (
+    '4484b843 78405ebe 71267b85 867f0af8 867f0afb 867f0afa 3c28f4d6 4efb8682 4efb8681 e879a7dc '
+    '78405ebd 1b824eaf 1b824eae 1b824ea9 1b824ea8 1b824eab d72d81eb d72d81e8 d72d81e9 d72d81ee '
+    'b630a60a 521cbb57 521cbb54 fd1b1ce9 d28175e7 d28175e4 d28175e5 f67342e5 3315d398 3315d39b '
+    'f99f0cb6 4959e4a5 4959e4a6 4959e4a7 d432fd00 89164d5d 95a998d5 95a998d6 95a998d7 01bb5f8e '
+    'ec7a7881 ec7a7882 ec7a7883 d2c27642 e0c06c53 23eb9861 a41c580d a41c580e 240c1828 240c182b '
+    'e0c06c56 b394da72 b394da71 cc12dfe2 cc12dfe1 f086e37a f086e37b f086e37c f086e37d f086e37e '
+    '907524a7').split()]
+# The save list keeps 32 bytes of a name (wcstombs at 0x7F9BD) and the save name is "%s %d":
+# 32 bytes minus the NUL minus the " N" suffix = 28 characters.
+LEVEL_NAME_MAX = 28
+
+
+def wide_key(s):                 # 0x14C20 widens the id, 0x14BE0 hashes it
+    h = 0
+    for c in s.encode('latin-1'):
+        sar = (h >> 27) | (0xFFFFFFE0 if h & 0x80000000 else 0)
+        h = ((h * 0x80104025) & 0xFFFFFFFF) ^ ((sar ^ c) & 0xFFFFFFFF)
+    return h
+
+
+level_keys = [wide_key(i) for i in LEVEL_IDS]
+check(wide_key('BAR') == 0xda26aa05 and wide_key('TUTORIAL') == 0xe35ede35
+      and len(LEVEL_IDS) == 60 and len(set(level_keys)) == 60,
+      'H6 the wide key hash (0x14BE0): BAR -> da26aa05',
+      f'{wide_key("BAR"):08x} {wide_key("TUTORIAL"):08x} {len(set(level_keys))}')
+miss = [i for i, k in zip(LEVEL_IDS, level_keys) if k not in ru_all]
+check(not miss, 'H6 the 60 level names are translated', repr(miss[:5]))
+bad = [f'{k:08x} {ru_all[k]!r}' for k in level_keys if k in ru_all
+       and (len(russian.to_game(ru_all[k])) > LEVEL_NAME_MAX or '\n' in ru_all[k]
+            or '«' in ru_all[k] or '»' in ru_all[k])]
+check(not bad, f'H6 a level name fits the save list ({LEVEL_NAME_MAX} characters, no line break or guillemets)',
+      repr(bad[:3]))
+bad = [f'{h:08x} {where.get(h)}' for h in LEVEL_ID_TEXT if h in ru_all]
+check(not bad, 'H6 the level ids stay English (TUTORIAL is a folder)', repr(bad[:3]))
 
 print('I  sdb_insert puts a key where 0x5AA00 looks')
 
