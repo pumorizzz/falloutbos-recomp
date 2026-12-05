@@ -566,20 +566,19 @@ static int cap_is_caps(uint32_t id)
 /* "7 крышек" in cp1251 for a count (a lone cap: just "крышку"). */
 static void cap_russian(int32_t n, char *out, size_t size)
 {
-    static const char stem[] = "\xEA\xF0\xFB\xF8\xEA";        /* крышк */
     uint32_t a = (uint32_t)(n < 0 ? -n : n), d = a % 10, dd = a % 100;
-    const char *end;
+    const char *w;
 
     if (d == 1 && dd != 11)
-        end = "\xF3";                                          /* у */
+        w = "\xEA\xF0\xFB\xF8\xEA\xF3";                        /* крышку */
     else if (d >= 2 && d <= 4 && (dd < 12 || dd > 14))
-        end = "\xE8";                                          /* и */
+        w = "\xEA\xF0\xFB\xF8\xEA\xE8";                        /* крышки */
     else
-        end = "\xE5\xEA";                                      /* ек */
+        w = "\xEA\xF0\xFB\xF8\xE5\xEA";                        /* крышек */
     if (n == 1)
-        snprintf(out, size, "%s%s", stem, end);
+        snprintf(out, size, "%s", w);
     else
-        snprintf(out, size, "%d %s%s", (int)n, stem, end);
+        snprintf(out, size, "%d %s", (int)n, w);
 }
 
 /* The wide prompt with its %s replaced by an 8-bit string, into CAP_NAME. */
