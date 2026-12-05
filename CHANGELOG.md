@@ -5,6 +5,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed (the Russian Steam Deck kit, 2026-12-05)
+- `tools\package.ps1 -Lang ru` (the default) stops unless the exe it built
+  carries `FBOS-RU-CODE-FIXES 10/10`, as the launcher does for
+  `bin\fobos.exe`: the kit's `russian.py apply` changes only the copy's data,
+  and an exe generated from a `default.xbe` without the code fixes cut the
+  Russian text to "...". It says what to run (`py -3 tools/russian.py apply`,
+  `./regen.sh --disasm`) or to make an English kit (`-Lang en`); `-DryRun`
+  checks what the next build would carry (`gen\`).
+
 ### Fixed (frame skip and the GPU present, 2026-11-29)
 - Frame skip no longer writes over memory the title gave away after a semaphore: a
   skipped window's journal is drawn later, and a target whose bytes the title

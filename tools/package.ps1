@@ -19,6 +19,13 @@
 #                        strings and the movie subtitles; your game\ is never
 #                        written. en puts the English text and XBE back in the
 #                        copy where a Russian set is in place.
+#                        With ru the exe built for the kit must carry
+#                        FBOS-RU-CODE-FIXES n/n, all (10/10 now)
+#                        (tools\russian.py code-mark): the code fixes
+#                        come from your own game\default.xbe through
+#                        regen.sh, never from the copy; the script stops
+#                        otherwise. -DryRun checks
+#                        what the next build would carry (gen\).
 #   saves\               empty, or with -WithSaves your saves: only what the game
 #                        reads back ($SaveDirs: UDATA\49500008 -- the saves and
 #                        settings.dat -- and TDATA\49500008); not the HDD
@@ -126,6 +133,47 @@ function Show-Imports([string]$Path) {
     return (-not $crt -and -not $eager)
 }
 
+# ---- the Russian code fixes in the exe -------------------------------------
+# The code fixes of tools\russian.py (XBE_SITES; launcher.c k_code_va): without
+# them the Russian strings come out cut to "...". The code that runs is the
+# exe, built from the C generated from your own game\default.xbe, so the
+# copy's russian.py apply below cannot add them. regen.sh marks the C with how
+# many that XBE had out of how many there are (russian.py code-mark), and the
+# launcher reads the same mark in bin\fobos.exe (exe_code_fixes). All of them
+# are needed: n/m with n = m. Unlike the launcher, no mark is a stop too: the
+# kit's exe is always built from the current gen\, and a gen\ without the mark
+# predates code-mark. A real run checks the exe it built; -DryRun builds
+# nothing, so it checks gen\, which the next build would carry.
+$GenMark = Join-Path $Root 'src\game\recomp\gen\recomp_fbos_mark.c'
+function Get-CodeFixes([string]$Path) {    # 'n/m' of the file's mark, or $null
+    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($Path))
+    $m = [regex]::Match($text, 'FBOS-RU-CODE-FIXES (\d+)/(\d+)')
+    if ($m.Success) { return "$($m.Groups[1].Value)/$($m.Groups[2].Value)" }
+    return $null
+}
+function Assert-CodeFixes([string]$Path, [string]$Source) {
+    if ($Lang -ne 'ru') { return }
+    $have = Get-CodeFixes $Path
+    $m = if ($have) { [regex]::Match($have, '^(\d+)/(\d+)$') } else { $null }
+    if ($m -and [int]$m.Groups[2].Value -gt 0 -and $m.Groups[1].Value -eq $m.Groups[2].Value) {
+        Say "  code fixes:    $have (FBOS-RU-CODE-FIXES in $Source)"
+        return
+    }
+    $why = if ($have) {
+        "has only $have of the code fixes of tools\russian.py: it was built from a default.xbe without them"
+    } else {
+        "has no FBOS-RU-CODE-FIXES mark: it was built from a gen\ older than tools\russian.py code-mark"
+    }
+    Fail ("$Path ($Source) $why, and the Russian text would come out cut to `"...`".`n" +
+          "  The kit's russian.py apply changes only the copy's data; the code comes " +
+          "from your own game\default.xbe.`n" +
+          "  Open Git Bash in $Root (right-click the folder, `"Open Git Bash here`") and run:`n" +
+          "      py -3 tools/russian.py apply`n" +
+          "      ./regen.sh --disasm`n" +
+          "  then run tools\package.ps1 again (it builds the exe anew), or make an " +
+          "English kit with -Lang en.")
+}
+
 # ---- checks ------------------------------------------------------------------
 if (-not (Test-Path (Join-Path $Game 'default.xbe'))) { Fail "no $Game\default.xbe: unpack your disc first (Setup.cmd)" }
 $full = [IO.Path]::GetFullPath($Out).TrimEnd('\') + '\'
@@ -170,11 +218,28 @@ Say "  pdb:           $(if ($Pdb) { 'yes (fobos.pdb, fobos.map)' } else { 'no' }
 Say "  A personal copy of your own game data for your own device; nothing is uploaded."
 
 if ($DryRun) {
+    $exeHave = $null
     if (Test-Path $Exe) {
         Say "  the kit's exe is built ($((Get-Item $Exe).LastWriteTime)):"
         [void](Show-Imports $Exe)
+        $exeHave = Get-CodeFixes $Exe
     } else {
         Say "  the kit's exe is not built yet: it would be (cmake -DFBOS_STATIC_CRT=ON, a full build, 10-20 min)"
+    }
+    if ($Lang -eq 'ru') {
+        # The next build carries what gen\ says, not what the last exe did.
+        if (-not (Test-Path $GenMark)) {
+            Say "  code fixes:    gen\ is not generated (no $GenMark); the build runs regen.sh, and the mark is checked after it"
+        } else {
+            $genHave = Get-CodeFixes $GenMark
+            $exeShown = if ($exeHave) { $exeHave } else { 'no mark' }
+            $genShown = if ($genHave) { $genHave } else { 'no mark' }
+            if ((Test-Path $Exe) -and $exeShown -ne $genShown) {
+                $exeWhat = if ($exeHave) { "its mark is $exeHave" } else { 'it has no mark' }
+                Say "  the exe predates gen\: $exeWhat, the next build carries $genShown"
+            }
+            Assert-CodeFixes $GenMark 'gen\, what the next build carries'
+        }
     }
     Say "package: dry run, nothing written"
     exit 0
@@ -190,6 +255,7 @@ Say "--> build fobos.exe in $Build"
 & cmake --build $Build --config Release --target fbos --parallel
 if ($LASTEXITCODE) { Fail "the build failed ($LASTEXITCODE)" }
 if (-not (Test-Path $Exe)) { Fail "no $Exe after the build" }
+Assert-CodeFixes $Exe 'the exe'
 
 # ---- the folder --------------------------------------------------------------
 New-Item -ItemType Directory -Force $Out | Out-Null
