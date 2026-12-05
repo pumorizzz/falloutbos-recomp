@@ -15,12 +15,27 @@ buffer never flushed (a live log stays empty), the tail lost at the end of the
 process (HAL exit, an access violation), the console case buffered, the
 write-through cost back.
 
-Runs the exe in an empty directory with FBOS_LOG_CHECK=<mode>, which acts right
-after the exception handler is installed, before anything loads. No exe: SKIP.
+Runs a COPY of the exe (with the DLLs beside it) in a new temporary directory,
+its working directory another empty one, with FBOS_LOG_CHECK=<mode>, which acts
+right after the exception handler is installed, before anything loads: the
+data directory is not found (no game\\ near the copy) and no fobos.ini is read,
+so a log= line cannot send the log to a file beside the exe -- the logs of a
+kit next to the exe are not touched. A guard run first checks this (the exe
+stays in the empty directory). No exe: SKIP.
+
+An exe on the dynamic CRT (bin\\fobos.exe: VCRUNTIME140 and api-ms-win-crt-*)
+cannot be checked for the tail at the end of the process: the UCRT's own
+exit flushes stderr at ExitProcess, so a lost tail is not seen. The three
+"marker and [EXIT] line" checks are SKIPped there (counted, printed). The full
+check of the tail is
+    py -3 tools/test_stderr_log.py build-dist/dist-bin/fobos.exe   (static CRT)
 """
 import ctypes
 import msvcrt
 import os
+import re
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,6 +46,68 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 failures = 0
+skips = 0
+
+DYNAMIC_CRT = re.compile(r'^(vcruntime\d+|ucrtbased?|msvcr\d+|api-ms-win-crt-[\w-]+)\.dll$', re.I)
+
+
+def skip(what, why):
+    global skips
+    skips += 1
+    print(f'  SKIP  {what}  ({why})')
+
+
+def pe_imports(path):
+    """Names of the DLLs a PE file imports (stdlib only); ValueError if it is not a PE."""
+    with open(path, 'rb') as f:
+        d = f.read()
+    try:
+        if d[:2] != b'MZ':
+            raise ValueError('no MZ header')
+        pe = struct.unpack_from('<I', d, 0x3C)[0]
+        if d[pe:pe + 4] != b'PE\0\0':
+            raise ValueError('no PE signature')
+        nsec, = struct.unpack_from('<H', d, pe + 6)
+        optsz, = struct.unpack_from('<H', d, pe + 20)
+        opt = pe + 24
+        magic, = struct.unpack_from('<H', d, opt)
+        if magic == 0x20B:
+            dd = opt + 112
+        elif magic == 0x10B:
+            dd = opt + 96
+        else:
+            raise ValueError(f'optional header magic {magic:#x}')
+        imp_rva, imp_size = struct.unpack_from('<II', d, dd + 8)     # directory 1: imports
+        secs = []
+        sec = opt + optsz
+        for i in range(nsec):
+            vsz, va, rsz, raw = struct.unpack_from('<IIII', d, sec + 40 * i + 8)
+            secs.append((va, max(vsz, rsz), raw))
+
+        def off(rva):
+            for va, sz, raw in secs:
+                if va <= rva < va + sz:
+                    return rva - va + raw
+            raise ValueError(f'RVA {rva:#x} is in no section')
+
+        names = []
+        if not imp_rva:
+            return names
+        p = off(imp_rva)
+        while True:
+            oft, ts, fwd, name_rva, ft = struct.unpack_from('<IIIII', d, p)
+            if not (oft or ts or fwd or name_rva or ft):
+                break
+            n = off(name_rva)
+            names.append(d[n:d.index(b'\0', n)].decode('ascii', 'replace'))
+            p += 20
+        return names
+    except (struct.error, ValueError, IndexError) as e:
+        raise ValueError(f'{path}: not a PE file ({e})')
+
+
+def crt_is_dynamic(path):
+    return any(DYNAMIC_CRT.match(n) for n in pe_imports(path))
 
 
 def check(ok, what, detail=''):
@@ -118,10 +195,48 @@ def main(argv):
         print(f'stderr_log: SKIP (no {exe}; build first)')
         return 0
     exe = os.path.abspath(exe)
+    try:
+        dynamic = crt_is_dynamic(exe)
+    except ValueError as e:
+        print(f'stderr_log: FAIL ({e})')
+        return 1
+    print(f'exe: {exe} (CRT {"dynamic" if dynamic else "static"})')
+    why_skip = ('dynamic CRT: ucrtbase flushes at ExitProcess itself; '
+                'run with build-dist/dist-bin/fobos.exe')
     tmp = tempfile.mkdtemp(prefix='fobos_log_')
     cwd = os.path.join(tmp, 'empty')
+    exedir = os.path.join(tmp, 'exe')
     os.makedirs(cwd)
+    os.makedirs(exedir)
     try:
+        # A copy: the exe may sit beside a kit with game\ or a fobos.ini whose log=
+        # would be written over by a run here.
+        src_dir = os.path.dirname(exe)
+        shutil.copy2(exe, os.path.join(exedir, 'fobos.exe'))
+        for n in os.listdir(src_dir):
+            if n.lower().endswith('.dll'):
+                shutil.copy2(os.path.join(src_dir, n), os.path.join(exedir, n))
+        exe = os.path.join(exedir, 'fobos.exe')
+
+        print('0. the guard: the copy finds no game\\ and no fobos.ini')
+        genv = make_env('mode', {'FBOS_INI_CHECK': 'FBOS_ASPECT'})
+        del genv['FBOS_LOG_CHECK']
+        gp = subprocess.run([exe], cwd=cwd, env=genv, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=60)
+        printed = ''
+        for line in gp.stdout.decode('utf-8', 'replace').splitlines():
+            if line.startswith('cwd='):
+                printed = line[4:]
+        gtext = gp.stdout.decode('utf-8', 'replace')
+        in_cwd = bool(printed) and os.path.exists(printed) and os.path.samefile(printed, cwd)
+        # FBOS_ASPECT is not in the environment: a fobos.ini the copy read could have set it
+        check(in_cwd and 'FBOS_ASPECT=<unset>' in gtext.splitlines(),
+              'the exe stays in the empty directory and reads no fobos.ini',
+              f'rc={gp.returncode} cwd={printed!r} out={gtext[:120]!r}')
+        if failures:
+            print(f'stderr_log: {failures} FAILED')
+            return 1        # the runs below could write over a log found through a fobos.ini
+
         print('A. which stderr is buffered')
         rc, b = mode_to(exe, cwd, tmp, 'a_file.log', 'file')
         check(rc == 0 and b == '1', 'a file: buffered', f'rc={rc} buffered={b}')
@@ -160,23 +275,32 @@ def main(argv):
             p = subprocess.run([exe], cwd=cwd, env=make_env('exit'), stdout=subprocess.DEVNULL,
                                stderr=f, timeout=60)
         text = read(ex)
-        check('log-check exit marker' in text and '[EXIT] HalReturnToFirmware' in text,
-              'HalReturnToFirmware: marker and [EXIT] line', repr(text[-120:]))
+        if dynamic:
+            skip('HalReturnToFirmware: marker and [EXIT] line', why_skip)
+        else:
+            check('log-check exit marker' in text and '[EXIT] HalReturnToFirmware' in text,
+                  'HalReturnToFirmware: marker and [EXIT] line', repr(text[-120:]))
         bc = os.path.join(tmp, 'bugcheck.log')
         with open(bc, 'wb') as f:
             p = subprocess.run([exe], cwd=cwd, env=make_env('bugcheck'), stdout=subprocess.DEVNULL,
                                stderr=f, timeout=60)
         text = read(bc)
-        check('log-check bugcheck marker' in text and '[EXIT] KeBugCheck 0x00001234' in text,
-              'KeBugCheck: marker and [EXIT] line', repr(text[-120:]))
+        if dynamic:
+            skip('KeBugCheck: marker and [EXIT] line', why_skip)
+        else:
+            check('log-check bugcheck marker' in text and '[EXIT] KeBugCheck 0x00001234' in text,
+                  'KeBugCheck: marker and [EXIT] line', repr(text[-120:]))
         check(p.returncode == 0x1234, 'KeBugCheck exits with the bugcheck code', f'rc={p.returncode}')
         sd = os.path.join(tmp, 'shutdown.log')
         with open(sd, 'wb') as f:
             p = subprocess.run([exe], cwd=cwd, env=make_env('shutdown'), stdout=subprocess.DEVNULL,
                                stderr=f, timeout=60)
         text = read(sd)
-        check('log-check shutdown marker' in text and '[EXIT] HalInitiateShutdown' in text,
-              'HalInitiateShutdown: marker and [EXIT] line', repr(text[-120:]))
+        if dynamic:
+            skip('HalInitiateShutdown: marker and [EXIT] line', why_skip)
+        else:
+            check('log-check shutdown marker' in text and '[EXIT] HalInitiateShutdown' in text,
+                  'HalInitiateShutdown: marker and [EXIT] line', repr(text[-120:]))
         check(p.returncode == 0, 'HalInitiateShutdown exits with 0', f'rc={p.returncode}')
         fl = os.path.join(tmp, 'fault.log')
         with open(fl, 'wb') as f:
@@ -199,10 +323,14 @@ def main(argv):
         check(ratio >= 5, 'buffered burst is 5x faster than unbuffered',
               f'buffered {t_buf:.2f} s, unbuffered {t_unb:.2f} s, x{ratio:.1f}')
     finally:
-        import shutil
         shutil.rmtree(tmp, ignore_errors=True)
 
-    print('stderr_log: OK' if not failures else f'stderr_log: {failures} FAILED')
+    if failures:
+        print(f'stderr_log: {failures} FAILED')
+    elif skips:
+        print(f'stderr_log: OK ({skips} SKIP: dynamic CRT)')
+    else:
+        print('stderr_log: OK')
     return 1 if failures else 0
 
 
