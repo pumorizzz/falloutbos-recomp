@@ -87,7 +87,7 @@ NAMES = {
     'Chain Link Gate': 'Сетчатые Ворота', 'Metal Gate': 'Металлические Ворота', 'Broken Metal Gate': 'Сломанные Металлические Ворота',
     'Door': 'Дверь', 'Office Door': 'Дверь Конторы', 'Security Door': 'Защитная Дверь', 'Residential Door': 'Дверь Жилого Блока',
     'Bulkhead Door': 'Герметичная Дверь', 'Vault Door': 'Дверь Убежища', 'Garage Door': 'Ворота Гаража',
-    'Dania': 'Даня', 'Deathclaw Egg': 'Яйцо Когтя Смерти', 'Freezer Chest': 'Морозильный Ларь',
+    'Dania': 'Дания', 'Deathclaw Egg': 'Яйцо Когтя Смерти', 'Freezer Chest': 'Морозильный Ларь',
     'Save Game Console': 'Консоль Сохранения', 'Vault Library Shelf': 'Стеллаж Библиотеки Убежища', 'Mary': 'Мэри',
     'Armpit, Wasteland Bartender': 'Подмыха, Бармен Пустоши', 'Attis, Mutant General': 'Аттис, Генерал Мутантов',
     'Ching Tsun, Vault Scientist': 'Чинг Цун, Учёный Убежища', 'DuBois, Vault Chief Scientist': 'Дюбуа, Главный Учёный Убежища',
@@ -104,7 +104,7 @@ NAMES = {
     'Switch': 'Рычаг', 'Table': 'Стол', 'Computer': 'Компьютер', 'Brahmin': 'Брамин', 'Wasteland Dog': 'Пёс Пустоши',
     'Ghoul Civilian': 'Гуль-Горожанин', 'Vault Man': 'Мужчина из Убежища', 'Vault Woman': 'Женщина из Убежища',
     'Wasteland Man': 'Человек из Пустоши', 'Wasteland Woman': 'Женщина из Пустоши', 'Grenade': 'Граната',
-    'Static Grenade': 'Электрограната', 'Elevator Keycard': 'Ключ-карта Лифта', "Wasteland Mayor's key": 'Ключ Мэра Пустоши',
+    'Static Grenade': 'Электрограната', 'Elevator Keycard': 'Ключ-карта Лифта', "Wasteland Mayor's key": 'ключ Мэра Пустоши',
     # the level .sdb files (resx/c*/*/*.sdb): enemies, people and objects
     'Adolescent Deathclaw': 'Молодой Коготь Смерти', 'Ancient Deathclaw': 'Древний Коготь Смерти',
     'Baby Deathclaw': 'Детёныш Когтя Смерти', 'Chameleon Deathclaw': 'Коготь-Хамелеон', 'Mama Deathclaw': 'Мамаша-Коготь',
