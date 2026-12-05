@@ -5,6 +5,18 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed (frame skip and the GPU present, 2026-11-29)
+- Frame skip no longer writes over memory the title gave away after a semaphore: a
+  skipped window's journal is drawn later, and a target whose bytes the title
+  changed meanwhile is drawn for the frame but not written back (a texture
+  overwritten under the title, 4096 of 4096 pixels in the review on WARP; since
+  `ef2d4c8`). The `frame skip:` line says `targets taken before drawn` and
+  `targets hashed`.
+- The GPU present sees a CPU write: a frame the title wrote over a GPU one is
+  shown from guest RAM, and a draw right after such a write no longer loses it
+  from RAM. The present looks at every 16th row first and compares the whole
+  target only where one differs, so the check costs nothing measurable a flip.
+
 ### Changed (Steam Deck: executor split, parallel target check, indexed draws, 2026-11-29)
 - The `[GPU] executor:` line now says where a flip's work goes: `split ms a
   flip: dedup, vertices (own, wait, alone), triangles, back end (taken, check,
