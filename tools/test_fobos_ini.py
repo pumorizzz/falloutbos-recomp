@@ -16,8 +16,14 @@ taking stderr away from a launcher that redirects it.
 Copies the exe into a temporary tree with an empty game\\default.xbe and runs
 it with FBOS_INI_CHECK, which prints the directory and the variables and
 exits before anything loads. No exe: SKIP.
+
+E runs past the checks to a missing XBE: the banner, printed before the XBE is
+opened, must reach log=, not stdout. F reads src/game/main.c: stdout only
+inside fbos_log_check and the FBOS_INI_CHECK block (the self-checks' answers),
+every other line of the port into stderr, which log= takes.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -144,6 +150,40 @@ def main(argv):
         os.remove(log)
         rc, o = run(kexe, empty, [], stderr=subprocess.PIPE)      # a launcher's redirection
         check(not os.path.exists(log), 'stderr caught by someone (a pipe): left alone')
+
+        print('E. log= takes the start-up lines')
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith('RECOMP_') and not k.startswith('FBOS_')}
+        if os.path.exists(log):
+            os.remove(log)
+        p = subprocess.run([kexe, os.path.join(tmp, 'no-such.xbe')], cwd=empty, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+        text = open(log, encoding='utf-8', errors='replace').read() if os.path.exists(log) else ''
+        out = p.stdout.decode('utf-8', 'replace')
+        check(p.returncode == 1 and 'Cannot open XBE' in text,
+              'the run stops at the missing XBE, said in fobos.log', f'rc={p.returncode} {text[:120]!r}')
+        check('=== Fallout: Brotherhood of Steel' in text, 'the banner is in fobos.log', repr(text[:160]))
+        check(not out.strip(), 'nothing on stdout', repr(out[:120]))
+
+        print('F. main.c writes to stdout only for the self-checks')
+        src = open(os.path.join(ROOT, 'src', 'game', 'main.c'), encoding='utf-8', errors='replace').read()
+        code = re.sub(r'/\*.*?\*/|//[^\n]*', lambda m: re.sub(r'[^\n]', ' ', m.group()), src, flags=re.S)
+
+        def span(a, b):
+            s = code.find(a)
+            e = code.find(b, s) if s >= 0 else -1
+            return (s, e + len(b)) if s >= 0 and e >= 0 else None
+        spans = [span('static void fbos_log_check(', '\n}\n'),
+                 span('getenv("FBOS_INI_CHECK")', 'return 0;')]
+        check(all(spans), 'fbos_log_check and the FBOS_INI_CHECK block are found', str(spans))
+        bad = []
+        for m in re.finditer(r'\b(?:printf|puts|putchar|vprintf)\s*\(|\bstdout\b', code):
+            if any(s and s[0] <= m.start() < s[1] for s in spans):
+                continue
+            if code.startswith('setvbuf(stdout', m.start() - len('setvbuf(')):
+                continue
+            bad.append(code.count('\n', 0, m.start()) + 1)
+        check(not bad, 'no other printf/puts/stdout in main.c', f'lines {bad}')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

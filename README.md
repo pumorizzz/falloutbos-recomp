@@ -49,7 +49,7 @@ You need your own **Fallout: Brotherhood of Steel (USA)** disc image (`.iso`).
    build tools and **asks before installing** anything missing. Then it finds your
    disc image (or asks for it), unpacks it, generates the C
    and builds (16:9, 16:10 or 4:3 is picked later, in the launcher). About 10-20 minutes the first time, most of it the build. If it stops,
-   it says why in one sentence (details in `setup.log`); run it again to resume.
+   it says why in one sentence (details in `setup.log`); run it again to resume. Run it again after an update (`git pull`) as well: it builds only what changed (close the game and the launcher first).
 3. **Run `bin\FalloutLauncher.exe`**, pick the settings, press **Play**. The choice is
    kept in `bin\launcher.ini`, and the game's messages go to `fobos.log`.
    `Play.cmd` starts the game with the defaults instead.
@@ -158,7 +158,7 @@ your `game\` -- in Russian with the movie subtitles by default (`-Lang ru`:
 launcher's English sets it, the `.sdb.en4` set with every string on 4 bytes
 where `russian.py apply` made one, and the XBE's English strings) -- and an empty
 `saves\` (`-WithSaves` copies your saves and settings, `saves\UDATA\49500008`,
-and the title data, `saves\TDATA\49500008`, and nothing else -- the game makes
+and the title data, `saves\TDATA\49500008`, and nothing else -- a two-player save is left out and named, the game will not load it with one pad; the game makes
 its disk images itself). `-Scale 2` renders at 2x, `-Pdb` adds the
 symbols for `FBOS_PROFILE` (`fobos.pdb`, `fobos.map`). Your own `game\` is never written. The folder is a
 personal copy of your game data for your own device; `dist\` is not in git.

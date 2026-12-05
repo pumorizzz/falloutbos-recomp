@@ -30,7 +30,10 @@
 #                        reads back ($SaveDirs: UDATA\49500008 -- the saves and
 #                        settings.dat -- and TDATA\49500008); not the HDD
 #                        images Partition*.img (sparse here, 5 GB copied; the
-#                        game makes them itself) nor pad recordings
+#                        game makes them itself) nor pad recordings, nor a
+#                        two-player save (fobos.hdr: the number of players,
+#                        a dword at byte 28, is 2): the game will not load
+#                        one with a single pad; the summary names it
 #   fobos.pdb, fobos.map with -Pdb (for FBOS_PROFILE on the Deck: prof_resolve.py names by the map)
 # Then the exe's imports, the folder's size and the exe's SHA-256.
 #
@@ -67,6 +70,30 @@ $SaveDirs = @('UDATA\49500008', 'TDATA\49500008')
 
 function Say($m) { Write-Host $m }
 function Fail($m) { Write-Host "package: $m" -ForegroundColor Red; exit 1 }
+
+# ---- two-player saves (-WithSaves leaves them out) -----------------------------
+# fobos.hdr holds the number of players as a dword at byte 28: 1, or 2 for a
+# two-player game (the saves of 2026-11-14, the PS2 import). The game refuses
+# to load a two-player save without a second pad, and the Deck has one.
+function Test-CoopHeader([string]$Path) {
+    $b = [IO.File]::ReadAllBytes($Path)
+    return ($b.Length -ge 32 -and [BitConverter]::ToUInt32($b, 28) -eq 2)
+}
+function Get-CoopSaves([string]$Dir) {      # the two-player save folders under $Dir
+    if (-not (Test-Path $Dir)) { return @() }
+    return @(Get-ChildItem $Dir -Directory -Force | Where-Object {
+        $h = Join-Path $_.FullName 'fobos.hdr'
+        (Test-Path $h) -and (Test-CoopHeader $h)
+    })
+}
+function Get-SaveName([string]$Dir) {        # SaveMeta.xbx's Name=, or ''
+    $m = Join-Path $Dir 'SaveMeta.xbx'
+    if (-not (Test-Path $m)) { return '' }
+    $t = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($m)).TrimStart([char]0xFEFF)
+    $r = [regex]::Match($t, '(?m)^Name=(.*?)\r?$')
+    if ($r.Success) { return $r.Groups[1].Value }
+    return ''
+}
 
 # ---- the exe's imports, read from the PE headers ---------------------------
 function Get-PeImports([string]$Path) {
@@ -206,6 +233,8 @@ if ((Test-Path $Out) -and (Get-ChildItem $Out -Force | Select-Object -First 1) -
 $bytes = (Get-ChildItem $gameSrc -Recurse -File -Force | Measure-Object Length -Sum).Sum
 $py = Get-Command py -ErrorAction SilentlyContinue
 if ($Lang -eq 'ru' -and -not $py) { Fail 'the Russian kit needs py -3 (tools\russian.py)' }
+$coopDir = Join-Path (Join-Path $Root 'saves') $SaveDirs[0]
+$coop = if ($WithSaves) { @(Get-CoopSaves $coopDir) } else { @() }
 
 Say "package: the Steam Deck kit"
 Say "  out:           $Out"
@@ -214,6 +243,11 @@ Say ("  game:          $gameSrc, {0:N2} GB" -f ($bytes / 1GB))
 Say "  language:      $Lang$(if ($Lang -eq 'ru') { ' (tools\russian.py apply on the copy: text, fonts, XBE strings, movie subtitles)' })"
 Say "  scale:         ${Scale}x, MSAA 2x, 1280x800 16:10, frame skip auto, 6 vertex threads"
 Say "  saves:         $(if ($WithSaves) { 'your saves: ' + (($SaveDirs | ForEach-Object { "saves\$_" }) -join ', ') } else { 'empty' })"
+foreach ($c in $coop) {
+    $n = Get-SaveName $c.FullName
+    $label = if ($n) { " ($n)" } else { '' }
+    Say "  left out:      saves\$($SaveDirs[0])\$($c.Name)$label -- a two-player save; the game will not load it with one pad"
+}
 Say "  pdb:           $(if ($Pdb) { 'yes (fobos.pdb, fobos.map)' } else { 'no' })"
 Say "  A personal copy of your own game data for your own device; nothing is uploaded."
 
@@ -328,9 +362,20 @@ if ($WithSaves) {
     foreach ($d in $SaveDirs) {
         $src = Join-Path (Join-Path $Root 'saves') $d
         if (-not (Test-Path $src)) { continue }
+        $dst = Join-Path $saves $d
         Say "--> copy saves\$d"
-        & robocopy $src (Join-Path $saves $d) /E /XJ /R:1 /W:1 /NFL /NDL /NP /NJH | Out-Host
+        $rcArgs = @($src, $dst, '/E', '/XJ', '/R:1', '/W:1', '/NFL', '/NDL', '/NP', '/NJH')
+        $skip = @()
+        if ($d -eq $SaveDirs[0]) { $skip = @($coop | ForEach-Object { $_.FullName }) }
+        if ($skip.Count) { $rcArgs += '/XD'; $rcArgs += $skip }
+        & robocopy @rcArgs | Out-Host
         if ($LASTEXITCODE -ge 8) { Fail "robocopy of saves\$d failed ($LASTEXITCODE)" }
+        foreach ($c in $coop) {
+            $old = Join-Path $dst $c.Name
+            if ($d -eq $SaveDirs[0] -and (Test-Path $old)) {
+                Say "  WARNING: $old is there from an earlier kit (-Force deletes nothing); remove it by hand"
+            }
+        }
     }
 }
 

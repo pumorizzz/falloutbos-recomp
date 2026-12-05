@@ -4,7 +4,7 @@
 #
 # - Checks prerequisites and ASKS before installing anything (winget).
 # - Asks for your own disc image, finding it first when it can.
-# - Skips steps already done, so a rerun after a failure resumes.
+# - Skips steps already done (the build redoes only what changed), so a rerun after a failure or a git pull resumes.
 # - On failure, one sentence on what to do; details in setup.log.
 #
 # Nothing here downloads or bundles game data: you supply the disc.
@@ -24,7 +24,6 @@ $ToolkitRewritten = @(
     '539403e6e7243a52e36e0c8b90f029d3b3c4e71e',
     'cbbf98c506cc372e58665f4e7cd5e96ede7a855a'
 )
-$ToolkitUpdated = $false
 Set-Location $Root
 "=== setup $(Get-Date -Format s) ===" | Out-File $Log -Append -Encoding utf8
 
@@ -124,7 +123,6 @@ if (-not (Test-Path (Join-Path $Toolkit '.git'))) {
         }
         if ($ff -and $branchOk -and -not (git -C $Toolkit status --porcelain --untracked-files=no)) {
             Run "updating the toolkit to $ToolkitRef" { git -C $Toolkit checkout -B $ToolkitRef $tip }
-            $ToolkitUpdated = $true
         } elseif (-not $branchOk) {
             Say "Local branch $ToolkitRef in $Toolkit has commits the fork's $ToolkitRef does not; left as it is. To take the fixes: git -C deps\xboxrecomp checkout $ToolkitRef; git -C deps\xboxrecomp pull $ToolkitUrl $ToolkitRef"
         } else {
@@ -154,12 +152,23 @@ if (-not (Test-Path (Join-Path $Root 'src\game\recomp\gen\recomp_funcs.h'))) {
 } else { Say "Generated C already present (delete src\game\recomp\gen to redo)" }
 
 # ---- 5. build ------------------------------------------------------------------
-# A toolkit update needs a rebuild; the build itself regenerates gen/ when the
-# toolkit's codegen changed (src/game/CMakeLists.txt).
-if ($ToolkitUpdated -or -not (Test-Path (Join-Path $Root 'bin\fobos.exe'))) {
+# Always: the build is incremental and knows what changed -- a toolkit update,
+# a git pull of this repository, gen\ made anew in step 4 (the build itself
+# reruns regen.sh when the codegen changed, src/game/CMakeLists.txt, and
+# reconfigures when a CMakeLists changed). Configured once only: a second
+# configure of a tree made without -A x64 fails. A running exe cannot be
+# replaced (LNK1104), so the game and the launcher must be closed first.
+$binDir = Join-Path $Root 'bin'
+$running = @(Get-Process fobos, FalloutLauncher -ErrorAction SilentlyContinue |
+             Where-Object { $_.Path -and ((Split-Path $_.Path -Parent) -eq $binDir) })
+if ($running.Count) {
+    Fail "the game or the launcher is running from bin\ ($($running[0].ProcessName)); close it and run Setup again."
+}
+if (-not ((Test-Path (Join-Path $Root 'build-msvc\CMakeCache.txt')) -and
+          (Test-Path (Join-Path $Root 'build-msvc\ALL_BUILD.vcxproj')))) {
     Run 'configuring the build' { cmake -S . -B build-msvc -A x64 "-DXBOXRECOMP_DIR=$Toolkit" }
-    Run 'building (several minutes; your machine will be busy)' { cmake --build build-msvc --config Release }
-} else { Say "Already built: bin\fobos.exe" }
+}
+Run 'building (only what changed; the first build takes several minutes and keeps your machine busy)' { cmake --build build-msvc --config Release }
 
 Say ""
 Say "Done. Double-click bin\FalloutLauncher.exe (resolution, anti-aliasing) or Play.cmd in $Root to start the game."

@@ -679,8 +679,11 @@ static DWORD WINAPI fbos_stderr_flusher(LPVOID unused)
  * process ends, the toolkit flushes before its ExitProcess paths (HAL,
  * window close), the watchdog and the exit hooks already did. A console keeps
  * _IONBF (nothing to save, and a crash line must appear at once), and
- * FBOS_LOG_UNBUFFERED=1 brings the old behaviour back. stdout stays
- * unbuffered. Must run before any other thread writes to stderr. */
+ * FBOS_LOG_UNBUFFERED=1 brings the old behaviour back. The port's own
+ * start-up lines go to stderr as well -- log= in fobos.ini takes only
+ * stderr, and on the Deck fobos.log is all there is; stdout carries only the
+ * answers of FBOS_INI_CHECK and FBOS_LOG_CHECK=mode to the self-checks. Must
+ * run before any other thread writes to stderr. */
 static int fbos_stderr_buffering(void)
 {
     HANDLE h = (HANDLE)_get_osfhandle(_fileno(stderr));
@@ -868,11 +871,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "[BOOT] flat dispatch unavailable; "
                         "indirect calls will use the binary search\n");
 
-    printf("=== Fallout: Brotherhood of Steel (Xbox) - Static Recompilation ===\n");
+    fprintf(stderr, "=== Fallout: Brotherhood of Steel (Xbox) - Static Recompilation ===\n");
 
     if (!load_xbe(path, &xbe_data, &xbe_size))
         return 1;
-    printf("XBE loaded: %zu bytes\n", xbe_size);
+    fprintf(stderr, "XBE loaded: %zu bytes\n", xbe_size);
 
     /* The APU's registers must trap to the MCPX model, or DirectSoundCreate
      * never attaches its core and every stream is created with a NULL voice
@@ -931,8 +934,8 @@ int main(int argc, char **argv)
         memcpy(&cam, &t, 4);
         t = g_fbos_aspect_site[0];
         memcpy(&proj, &t, 4);
-        printf("Aspect %s (FBOS_ASPECT): camera %.4f, projection %.0f\n",
-               k_fbos_aspect[k].name, cam, proj);
+        fprintf(stderr, "Aspect %s (FBOS_ASPECT): camera %.4f, projection %.0f\n",
+                k_fbos_aspect[k].name, cam, proj);
     }
 
     /* .data is 5.4 MB virtual against 62 KB raw: the engine keeps its big
@@ -946,8 +949,8 @@ int main(int argc, char **argv)
         return 1;
     }
     g_xbox_mem_offset = xbox_GetMemoryOffset();
-    printf("Xbox memory mapped at host offset 0x%llX\n",
-           (unsigned long long)g_xbox_mem_offset);
+    fprintf(stderr, "Xbox memory mapped at host offset 0x%llX\n",
+            (unsigned long long)g_xbox_mem_offset);
 
     /* Keep contiguous memory off the physical pages the image occupies.
      *
@@ -972,13 +975,13 @@ int main(int argc, char **argv)
 
         g_apu_state = mcpx_apu_init_standalone(
             (uint8_t *)(uintptr_t)xbox_GetMemoryOffset());
-        printf("MCPX APU: %s\n", g_apu_state ? "initialised" : "FAILED");
+        fprintf(stderr, "MCPX APU: %s\n", g_apu_state ? "initialised" : "FAILED");
     }
 
     xbox_OhciInit();
     xbox_WatchdogStart();
 
-    printf("Initializing kernel replacement...\n");
+    fprintf(stderr, "Initializing kernel replacement...\n");
     xbox_kernel_init();
     /* The streamer (sub_00038EE0) marks a slot busy after ReadFileEx and
      * waits alertably on the file handle for the completion routine to clear
@@ -1025,8 +1028,8 @@ int main(int argc, char **argv)
      */
     xbox_Nv2aFenceWakeEvent(0x000B5E58u, 0x1DBCu);
 
-    printf("\nStarting game at entry point 0x%08X...\n", FBOS_ENTRY_POINT);
-    fflush(stdout);
+    fprintf(stderr, "\nStarting game at entry point 0x%08X...\n", FBOS_ENTRY_POINT);
+    fflush(stderr);
 
     /* The XAPI media check would read the DVD security sector (no disc
      * here) and exit to the dashboard; clear the certificate bit that asks
@@ -1036,7 +1039,7 @@ int main(int argc, char **argv)
     RECOMP_ICALL_FEEDBACK_INIT();
     xbe_entry_point();
 
-    printf("\nGame returned. Cleaning up...\n");
+    fprintf(stderr, "\nGame returned. Cleaning up...\n");
     xbox_OhciReport();
     RECOMP_ICALL_FEEDBACK_DUMP();
     xbox_kernel_shutdown();
