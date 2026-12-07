@@ -8,7 +8,9 @@ and the folder is not meant to be shared.
 What is inside
   fobos.exe            the game (Windows, runs under Proton)
   fobos.ini            its settings (see below)
-  game\                your game files
+  FalloutLauncher.exe  optional: picks the settings into fobos.ini and starts
+                       the game ("The launcher" below)
+  game\               your game files
   saves\               saves (an empty folder, or your saves and settings:
                        saves\UDATA\49500008 and saves\TDATA\49500008);
                        the game adds the rest itself
@@ -45,9 +47,22 @@ The log
   skip: ...", "FAULT". If the game does not start at all:
   Launch Options  PROTON_LOG=1 %command%  writes ~/steam-<appid>.log.
 
+The launcher
+  FalloutLauncher.exe is the PC's launcher: aspect, render resolution, picture
+  size, full screen, SSAA, MSAA, frame-rate limit and language. Beside
+  fobos.exe it keeps the choice in fobos.ini (only those lines; comments and
+  the other lines stay as they are). Add it to Steam the same way as fobos.exe
+  (Install, steps 2-3; Proton) -- instead of fobos.exe, or as a second entry.
+  Save writes fobos.ini and leaves the window open; Play writes it and starts
+  the game, and the launcher waits, hidden, until the game ends. It has no
+  pad control: use the touch screen. The language switch copies the text files in
+  game\ and stays; the rest is read by fobos.exe at every start, so fobos.exe
+  started on its own uses the launcher's last choice too. A NAME=VALUE in
+  Launch Options still wins over fobos.ini.
+
 Changing a setting
-  Either edit fobos.ini, or override a line in Steam: Properties -> Launch
-  Options, NAME=VALUE before %command%, e.g.
+  Either edit fobos.ini (or use the launcher), or override a line in Steam:
+  Properties -> Launch Options, NAME=VALUE before %command%, e.g.
     RECOMP_GPU_RASTER_SCALE=2 %command%      sharper (1280x960 drawn per frame;
                                              costs GPU time -- try it, keep it
                                              if the game stays at 60)

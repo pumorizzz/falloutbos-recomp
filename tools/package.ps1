@@ -1,5 +1,6 @@
 # The Steam Deck kit: a clean folder that runs by itself once fobos.exe is
-# added to Steam as a non-Steam game (Proton) -- no launcher, no variables.
+# added to Steam as a non-Steam game (Proton) -- no variables; the launcher
+# beside it is optional (it edits fobos.ini).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\package.ps1 [-Out dist\fbos-deck]
 #       [-Build build-dist] [-Scale 1|2] [-Lang ru|en] [-WithSaves] [-Pdb]
@@ -12,6 +13,8 @@
 #   fobos.ini            tools\deck\fobos.ini (1280x800 16:10, GPU, MSAA 2x,
 #                        frame skip auto, 6 vertex threads; -Scale sets the
 #                        internal resolution)
+#   FalloutLauncher.exe  tools\launcher, same build: beside fobos.exe it picks
+#                        the settings into fobos.ini and starts the game
 #   README-SteamDeck.txt tools\deck\README-SteamDeck.txt
 #   game\                a copy of your game\ (the junction followed), in the
 #                        language of -Lang: ru (the default) runs
@@ -60,6 +63,7 @@ $Out = Abs $Out
 $Build = Abs $Build
 $Game = Join-Path $Root 'game'
 $Exe = Join-Path $Build 'dist-bin\fobos.exe'
+$Launcher = Join-Path $Build 'dist-bin\FalloutLauncher.exe'
 $Deck = Join-Path $PSScriptRoot 'deck'
 # -WithSaves: the folders of saves\ the game reads a save back from, a whitelist.
 # UDATA\<title id> holds the saves (one folder each: fobos.sav, fobos.hdr,
@@ -285,15 +289,17 @@ if (-not (Test-Path (Join-Path $Build 'CMakeCache.txt'))) {
     & cmake -S $Root -B $Build -A x64 "-DXBOXRECOMP_DIR=deps/xboxrecomp" -DFBOS_STATIC_CRT=ON
     if ($LASTEXITCODE) { Fail "cmake configure failed ($LASTEXITCODE)" }
 }
-Say "--> build fobos.exe in $Build"
-& cmake --build $Build --config Release --target fbos --parallel
+Say "--> build fobos.exe and FalloutLauncher.exe in $Build"
+& cmake --build $Build --config Release --target fbos FalloutLauncher --parallel
 if ($LASTEXITCODE) { Fail "the build failed ($LASTEXITCODE)" }
 if (-not (Test-Path $Exe)) { Fail "no $Exe after the build" }
+if (-not (Test-Path $Launcher)) { Fail "no $Launcher after the build" }
 Assert-CodeFixes $Exe 'the exe'
 
 # ---- the folder --------------------------------------------------------------
 New-Item -ItemType Directory -Force $Out | Out-Null
 Copy-Item $Exe (Join-Path $Out 'fobos.exe') -Force
+Copy-Item $Launcher (Join-Path $Out 'FalloutLauncher.exe') -Force
 if ($Pdb) {
     Copy-Item (Join-Path $Build 'dist-bin\fobos.pdb') (Join-Path $Out 'fobos.pdb') -Force
     Copy-Item (Join-Path $Build 'dist-bin\fobos.map') (Join-Path $Out 'fobos.map') -Force

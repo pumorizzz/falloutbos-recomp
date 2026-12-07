@@ -5,6 +5,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/); versions follow SemVer.
 
 ## [Unreleased]
 
+### Added (Steam Deck launcher, 2026-12-07)
+- `FalloutLauncher.exe` in the Steam Deck kit (`tools/package.ps1` builds it in
+  the kit's build tree and puts it beside `fobos.exe`). Beside `fobos.exe`,
+  `fobos.ini` and `game\` it keeps the choice in `fobos.ini` instead of
+  `launcher.ini`: each setting's first line replaced in place, a missing one
+  added, comments and other lines kept. Save writes it; Play writes it, starts
+  `fobos.exe` with no variables set and waits for it, hidden, so Steam counts
+  the game as running. In `bin\` it works as before.
+
 ### Changed (Russian level names, 2026-12-06)
 - 60 level names in Russian: the "go to" prompt, save names and the save list. No
   code change (the game narrows a name to its low byte and widens it with

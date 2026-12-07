@@ -14,6 +14,11 @@
  * kept in bin\launcher.ini. Laid out in 96-DPI pixels and scaled to the
  * system DPI (px). Plain Win32, no resources: built with the game
  * (tools/launcher/CMakeLists.txt) into bin\.
+ *
+ * In the Steam Deck kit (tools/package.ps1: fobos.exe and fobos.ini beside the
+ * launcher, no bin\) the same choices are fobos.ini's own lines instead
+ * (k_kit_var): Save writes them, Play writes them and starts fobos.exe, which
+ * reads them itself -- the launcher sets no variable there.
  */
 #include <windows.h>
 #include <stdio.h>
@@ -107,10 +112,12 @@ static const char *const k_sdb[] = { "gtext.sdb", "global.sdb", "deftexte.sdb" }
 static const char *const k_lang[] = { "en", "ru" };
 
 enum { ID_RENDER = 100, ID_OUTPUT, ID_AA, ID_FPS, ID_FULL, ID_LANG, ID_PLAY, ID_QUIT, ID_SSAA,
-       ID_SSAA_UNLOCK, ID_ASPECT };
+       ID_SSAA_UNLOCK, ID_ASPECT, ID_SAVE };
 
-static char s_root[MAX_PATH];           /* the repository: bin\.. */
-static char s_ini[MAX_PATH];
+static char s_root[MAX_PATH];           /* the repository: bin\.. (the kit: its folder) */
+static char s_ini[MAX_PATH];            /* bin\launcher.ini (the kit: fobos.ini) */
+static char s_exe[MAX_PATH];            /* bin\fobos.exe (the kit: fobos.exe) */
+static int s_kit;                       /* the Steam Deck kit (tools/package.ps1) */
 static HWND s_render, s_output, s_aa, s_fps, s_full, s_lang, s_ssaa, s_hint;
 static HWND s_aspect;
 static int s_render_map[COUNT(k_render)];   /* list entry -> k_render */
@@ -292,6 +299,212 @@ static void update_hint(void)
     SetWindowTextA(s_hint, t);
 }
 
+static unsigned char *read_all(const char *path, DWORD *size);
+
+/* The kit's fobos.ini line of each launcher.ini key, with tools/deck/fobos.ini's
+ * value for a line that is not there. ssaa_unlocked and language have no line:
+ * SSAA is unlocked when it is on, the language is what game\ holds
+ * (kit_language). */
+typedef struct {
+    const char *key, *var, *def;
+} KitVar;
+static const KitVar k_kit_var[] = {
+    { "aspect", "FBOS_ASPECT", "16:10" },
+    { "render", "RECOMP_GPU_RASTER_SCALE", "1" },
+    { "output", "RECOMP_FB_SIZE", "1280x800" },
+    { "ssaa", "RECOMP_GPU_RASTER_SSAA", "1" },
+    { "msaa", "RECOMP_GPU_RASTER_MSAA", "2" },
+    { "fps", "RECOMP_FPS_LIMIT", "60" },
+    { "fullscreen", "RECOMP_FB_FULLSCREEN", "1" },
+};
+
+/* A fobos.ini line [p, p + len) read as the game reads it (main.c
+ * fbos_ini_line): blanks around the name and the value dropped, ';' starts a
+ * comment. 1 with its name (and value), 0 for a line that sets nothing. */
+static int ini_line(const char *p, size_t len, char *name, size_t nn, char *val, size_t nv)
+{
+    char line[1024], *k = line, *v, *e;
+    if (len >= sizeof line)
+        len = sizeof line - 1;
+    memcpy(line, p, len);
+    line[len] = 0;
+    while (*k == ' ' || *k == '\t')
+        k++;
+    if (!*k || *k == ';' || (v = strchr(k, '=')) == NULL)
+        return 0;
+    for (e = v; e > k && (e[-1] == ' ' || e[-1] == '\t'); e--)
+        ;
+    *e = 0;
+    for (v++; *v == ' ' || *v == '\t'; v++)
+        ;
+    for (e = v + strlen(v); e > v && strchr(" \t\r\n", e[-1]); e--)
+        ;
+    *e = 0;
+    if (!*k)
+        return 0;
+    snprintf(name, nn, "%s", k);
+    if (val)
+        snprintf(val, nv, "%s", v);
+    return 1;
+}
+
+/* The value of var in the kit's fobos.ini: its first line, as the game takes
+ * the first (a later one finds the variable set). 0 when there is none. */
+static int kit_ini_get(const char *var, char *out, int n)
+{
+    char name[128], val[256];
+    DWORD size = 0, i = 0, start;
+    unsigned char *d = read_all(s_ini, &size);
+    int got = 0;
+
+    if (!d)
+        return 0;
+    while (!got && i < size) {
+        for (start = i; i < size && d[i] != '\n'; i++)
+            ;
+        if (i < size)
+            i++;
+        if (ini_line((const char *)d + start, i - start, name, sizeof name, val, sizeof val)
+            && _stricmp(name, var) == 0) {
+            snprintf(out, n, "%s", val);
+            got = 1;
+        }
+    }
+    free(d);
+    return got;
+}
+
+/* What the kit's game\ holds: Russian when gtext.sdb is its .ru set's. */
+static const char *kit_language(void)
+{
+    char a[MAX_PATH], b[MAX_PATH + 4];
+    DWORD na = 0, nb = 0;
+    unsigned char *x, *y;
+    int ru;
+
+    snprintf(a, sizeof a, "%s\\game\\resx\\gtext.sdb", s_root);
+    snprintf(b, sizeof b, "%s.ru", a);
+    x = read_all(a, &na);
+    y = read_all(b, &nb);
+    ru = x && y && na == nb && memcmp(x, y, na) == 0;
+    free(x);
+    free(y);
+    return ru ? "ru" : "en";
+}
+
+/* A saved choice: launcher.ini's [launcher] key (def when it is not there),
+ * or in the kit the fobos.ini line k_kit_var gives it. */
+static void setting(const char *key, const char *def, char *out, int n)
+{
+    int i;
+    if (!s_kit) {
+        GetPrivateProfileStringA("launcher", key, def, out, n, s_ini);
+        return;
+    }
+    for (i = 0; i < COUNT(k_kit_var); i++)
+        if (strcmp(k_kit_var[i].key, key) == 0) {
+            if (!kit_ini_get(k_kit_var[i].var, out, n))
+                snprintf(out, n, "%s", k_kit_var[i].def);
+            return;
+        }
+    if (strcmp(key, "ssaa_unlocked") == 0) {
+        char v[32];
+        setting("ssaa", "1", v, sizeof v);
+        snprintf(out, n, "%s", strcmp(v, "1") != 0 ? "1" : "0");
+    } else if (strcmp(key, "language") == 0) {
+        snprintf(out, n, "%s", kit_language());
+    } else {
+        snprintf(out, n, "%s", def);
+    }
+}
+
+static int setting_int(const char *key, int def)
+{
+    char d[16], v[32];
+    snprintf(d, sizeof d, "%d", def);
+    setting(key, d, v, sizeof v);
+    return atoi(v);
+}
+
+/* The kit's fobos.ini with the choice in it: each variable's first line
+ * replaced in place, a missing one added at the end; comments, the other
+ * lines (log=, RECOMP_VSH_THREADS ...) and the line ends stay as they are.
+ * Written beside it and moved over. 1, or 0 after saying why. */
+static int kit_save(HWND owner)
+{
+    const char *val[COUNT(k_kit_var)];
+    int done[COUNT(k_kit_var)] = { 0 };
+    char name[128], tmp[MAX_PATH + 8];
+    DWORD size = 0, i = 0, start, put = 0;
+    unsigned char *d = read_all(s_ini, &size);
+    char *out;
+    size_t at = 0, cap;
+    int k, ok = 0;
+    HANDLE f;
+
+    val[0] = k_aspect[selected(s_aspect)].value;
+    val[1] = k_render[render_index()].value;
+    val[2] = s_outputs[selected(s_output)].value;
+    val[3] = k_ssaa[selected(s_ssaa)].value;
+    val[4] = k_aa[selected(s_aa)].value;
+    val[5] = k_fps[selected(s_fps)].value;
+    val[6] = SendMessageA(s_full, BM_GETCHECK, 0, 0) == BST_CHECKED ? "1" : "0";
+    cap = size + COUNT(k_kit_var) * 64 + 4;
+    if ((out = (char *)malloc(cap)) == NULL) {
+        free(d);
+        return 0;
+    }
+    while (i < size) {
+        DWORD body;
+        for (start = i; i < size && d[i] != '\n'; i++)
+            ;
+        if (i < size)
+            i++;
+        body = i;
+        while (body > start && (d[body - 1] == '\n' || d[body - 1] == '\r'))
+            body--;
+        for (k = 0; k < COUNT(k_kit_var); k++)
+            if (!done[k] && ini_line((const char *)d + start, i - start, name, sizeof name, NULL, 0)
+                && _stricmp(name, k_kit_var[k].var) == 0)
+                break;
+        if (k < COUNT(k_kit_var)) {
+            /* the line's own end (CRLF from package.ps1, LF after an edit on the Deck) */
+            at += (size_t)snprintf(out + at, cap - at, "%s=%s", k_kit_var[k].var, val[k]);
+            memcpy(out + at, d + body, i - body);
+            at += i - body;
+            done[k] = 1;
+        } else {
+            memcpy(out + at, d + start, i - start);
+            at += i - start;
+        }
+    }
+    for (k = 0; k < COUNT(k_kit_var); k++)
+        if (!done[k]) {
+            if (at && out[at - 1] != '\n')
+                at += (size_t)snprintf(out + at, cap - at, "\r\n");
+            at += (size_t)snprintf(out + at, cap - at, "%s=%s\r\n", k_kit_var[k].var, val[k]);
+        }
+    free(d);
+    snprintf(tmp, sizeof tmp, "%s.tmp", s_ini);
+    f = CreateFileA(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE && WriteFile(f, out, (DWORD)at, &put, NULL) && put == at) {
+        CloseHandle(f);
+        f = INVALID_HANDLE_VALUE;
+        ok = MoveFileExA(tmp, s_ini, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    }
+    if (!ok) {
+        char msg[MAX_PATH + 64];
+        snprintf(msg, sizeof msg, "Could not write %s (error %lu).", s_ini,
+                 (unsigned long)GetLastError());
+        if (f != INVALID_HANDLE_VALUE)
+            CloseHandle(f);
+        DeleteFileA(tmp);
+        MessageBoxA(owner, msg, "Fallout: Brotherhood of Steel", MB_ICONERROR);
+    }
+    free(out);
+    return ok;
+}
+
 static void save(void)
 {
     WritePrivateProfileStringA("launcher", "aspect", k_aspect[selected(s_aspect)].value, s_ini);
@@ -366,8 +579,9 @@ static unsigned char *read_all(const char *path, DWORD *size)
 static void xbe_error(HWND owner, const char *what)
 {
     char msg[512];
-    snprintf(msg, sizeof msg, "game\\default.xbe: %s\n\nRun py -3 tools\\russian.py apply again.",
-             what);
+    snprintf(msg, sizeof msg, "game\\default.xbe: %s\n\n%s", what,
+             s_kit ? "Make the kit again on the PC (tools\\package.ps1)."
+                   : "Run py -3 tools\\russian.py apply again.");
     MessageBoxA(owner, msg, "Fallout: Brotherhood of Steel", MB_ICONERROR);
 }
 
@@ -415,7 +629,7 @@ static int exe_code_fixes(void)
     DWORD n = 0, i, len = (DWORD)(sizeof tag - 1);
     int got = -1;
 
-    snprintf(p, sizeof p, "%s\\bin\\fobos.exe", s_root);
+    snprintf(p, sizeof p, "%s", s_exe);
     if ((d = read_all(p, &n)) == NULL)
         return -1;
     for (i = 0; n >= len + 5 && i <= n - len - 5; i++)
@@ -468,7 +682,13 @@ static int set_xbe_strings(HWND owner, const char *lang)
     }
     /* Russian needs the code fixes in the game; English is the original. */
     if (want == ru && (fixes = exe_code_fixes()) >= 0) {
-        if (fixes != COUNT(k_code_va)) {
+        if (fixes != COUNT(k_code_va) && s_kit) {
+            MessageBoxA(owner, "fobos.exe was built from a default.xbe without the code fixes of "
+                               "tools\\russian.py, and the Russian text would come out cut to "
+                               "\"...\".\n\nMake the kit again on the PC: tools\\package.ps1 -Lang ru.",
+                        "Fallout: Brotherhood of Steel", MB_ICONERROR);
+            goto out;
+        } else if (fixes != COUNT(k_code_va)) {
             /* regen.sh is a bash script: Git Bash, from Git for Windows,
              * which Setup installs. */
             char msg[MAX_PATH + 512];
@@ -547,9 +767,11 @@ static int set_language(HWND owner)
     int i;
 
     if (strcmp(lang, "ru") == 0 && !russian_present()) {
-        MessageBoxA(owner, "The Russian text is not installed: run\n"
-                           "py -3 tools\\russian.py apply", "Fallout: Brotherhood of Steel",
-                    MB_ICONERROR);
+        MessageBoxA(owner, s_kit ? "The Russian text is not in this folder's game\\: make the "
+                                   "kit again on the PC (tools\\package.ps1 -Lang ru)."
+                                 : "The Russian text is not installed: run\n"
+                                   "py -3 tools\\russian.py apply",
+                    "Fallout: Brotherhood of Steel", MB_ICONERROR);
         return 0;
     }
     if (!set_xbe_strings(owner, lang))
@@ -611,7 +833,28 @@ static int play(HWND owner)
     HANDLE out;
     BOOL ok;
 
-    snprintf(exe, sizeof exe, "%s\\bin\\fobos.exe", s_root);
+    if (s_kit) {
+        /* fobos.ini holds the choice (kit_save) and log=, which the game reads
+         * itself: nothing to set, nothing to redirect. The launcher waits for
+         * the game, hidden, so Steam, which started the launcher, counts the
+         * game as running until it ends. */
+        memset(&si, 0, sizeof si);
+        si.cb = sizeof si;
+        snprintf(cmd, sizeof cmd, "\"%s\"", s_exe);
+        if (!CreateProcessA(s_exe, cmd, NULL, NULL, FALSE, 0, NULL, s_root, &si, &pi)) {
+            char msg[128];
+            snprintf(msg, sizeof msg, "Could not start fobos.exe (error %lu).",
+                     (unsigned long)GetLastError());
+            MessageBoxA(owner, msg, "Fallout: Brotherhood of Steel", MB_ICONERROR);
+            return 0;
+        }
+        ShowWindow(owner, SW_HIDE);
+        CloseHandle(pi.hThread);
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        CloseHandle(pi.hProcess);
+        return 1;
+    }
+    snprintf(exe, sizeof exe, "%s", s_exe);
     if (GetFileAttributesA(exe) == INVALID_FILE_ATTRIBUTES) {
         MessageBoxA(owner, "bin\\fobos.exe is not built yet. Run Setup.cmd first.",
                     "Fallout: Brotherhood of Steel", MB_ICONERROR);
@@ -670,39 +913,39 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         char v[32];
         int y = 16;
         make("STATIC", "Aspect:", 0, 16, y, 300, 18, h, 0);
-        GetPrivateProfileStringA("launcher", "aspect", "16:9", v, sizeof v, s_ini);
+        setting("aspect", "16:9", v, sizeof v);
         s_aspect = combo(h, ID_ASPECT, 16, y + 20, k_aspect, COUNT(k_aspect),
                          find_value(k_aspect, COUNT(k_aspect), v, 0));
         y += 56;
         make("STATIC", "Render resolution:", 0, 16, y, 300, 18, h, 0);
-        GetPrivateProfileStringA("launcher", "render", "3", v, sizeof v, s_ini);
+        setting("render", "3", v, sizeof v);
         s_render = combo(h, ID_RENDER, 16, y + 20, k_render, 0, 0);
         set_render_choices(aspect_value(), find_value(k_render, COUNT(k_render), v, 2));
         y += 56;
         make("STATIC", "Output (the picture's size):", 0, 16, y, 300, 18, h, 0);
-        GetPrivateProfileStringA("launcher", "output", "2560x1440", v, sizeof v, s_ini);
+        setting("output", "2560x1440", v, sizeof v);
         s_output = combo(h, ID_OUTPUT, 16, y + 20, k_output_16x9, 0, 0);
         set_output_choices(aspect_value(), output_index(v));
         s_full = make("BUTTON", "Borderless full screen (F11 in game)",
                       BS_AUTOCHECKBOX | WS_TABSTOP, 16, y + 50, 300, 20, h, ID_FULL);
-        if (GetPrivateProfileIntA("launcher", "fullscreen", 1, s_ini))
+        if (setting_int("fullscreen", 1))
             SendMessageA(s_full, BM_SETCHECK, BST_CHECKED, 0);
         y += 84;
         make("STATIC", "Supersampling (SSAA):", 0, 16, y, 200, 18, h, 0);
         s_ssaa_unlock = make("BUTTON", "Unlock", BS_CHECKBOX | WS_TABSTOP,
                              236, y - 1, 80, 20, h, ID_SSAA_UNLOCK);
-        GetPrivateProfileStringA("launcher", "ssaa", "1", v, sizeof v, s_ini);
+        setting("ssaa", "1", v, sizeof v);
         s_ssaa = combo(h, ID_SSAA, 16, y + 20, k_ssaa, COUNT(k_ssaa),
                        find_value(k_ssaa, COUNT(k_ssaa), v, 0));
-        set_ssaa_unlocked(GetPrivateProfileIntA("launcher", "ssaa_unlocked", 0, s_ini) == 1);
+        set_ssaa_unlocked(setting_int("ssaa_unlocked", 0) == 1);
         y += 56;
         make("STATIC", "Multisampling (MSAA):", 0, 16, y, 300, 18, h, 0);
-        GetPrivateProfileStringA("launcher", "msaa", "4", v, sizeof v, s_ini);
+        setting("msaa", "4", v, sizeof v);
         s_aa = combo(h, ID_AA, 16, y + 20, k_aa, COUNT(k_aa),
                      find_value(k_aa, COUNT(k_aa), v, 2));
         y += 56;
         make("STATIC", "Frame rate limit:", 0, 16, y, 300, 18, h, 0);
-        GetPrivateProfileStringA("launcher", "fps", "60", v, sizeof v, s_ini);
+        setting("fps", "60", v, sizeof v);
         s_fps = combo(h, ID_FPS, 16, y + 20, k_fps, COUNT(k_fps),
                       find_value(k_fps, COUNT(k_fps), v, 0));
         y += 56;
@@ -718,11 +961,13 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         SendMessageW(s_lang, CB_ADDSTRING, 0,
                      (LPARAM)L"\x0420\x0443\x0441\x0441\x043a\x0438\x0439 (Russian)");
         /* The original language until the player picks another. */
-        GetPrivateProfileStringA("launcher", "language", "en", v, sizeof v, s_ini);
+        setting("language", "en", v, sizeof v);
         SendMessageW(s_lang, CB_SETCURSEL, strcmp(v, "ru") == 0 ? 1 : 0, 0);
         y += 60;
         s_hint = make("STATIC", "", 0, 16, y, 300, 50, h, 0);
         y += 60;
+        if (s_kit)
+            make("BUTTON", "Save", BS_PUSHBUTTON | WS_TABSTOP, 42, y, 86, 28, h, ID_SAVE);
         make("BUTTON", "Play", BS_DEFPUSHBUTTON | WS_TABSTOP, 136, y, 86, 28, h, ID_PLAY);
         make("BUTTON", "Quit", BS_PUSHBUTTON | WS_TABSTOP, 230, y, 86, 28, h, ID_QUIT);
         clamp_ssaa();
@@ -736,9 +981,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         if (id == IDOK) id = ID_PLAY;
         else if (id == IDCANCEL) id = ID_QUIT;
         if (id == ID_PLAY) {
-            save();
-            if (set_language(h) && play(h))
-                DestroyWindow(h);
+            if (s_kit ? kit_save(h) : (save(), 1))
+                if (set_language(h) && play(h))
+                    DestroyWindow(h);
+        } else if (id == ID_SAVE) {
+            if (kit_save(h) && set_language(h))
+                SetWindowTextA(s_hint, "Saved to fobos.ini.");
         } else if (id == ID_QUIT) {
             DestroyWindow(h);
         } else if (LOWORD(w) == ID_ASPECT && HIWORD(w) == CBN_SELCHANGE) {
@@ -789,13 +1037,24 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
         if (s_dpi <= 0)
             s_dpi = 96;
     }
-    /* The launcher sits in bin\; the game runs from the folder above it. */
+    /* The launcher sits in bin\; the game runs from the folder above it. In
+     * the kit fobos.exe, fobos.ini and game\ sit beside it (game\ too: a
+     * fobos.ini beside bin\fobos.exe is a bare exe's, main.c fbos_load_ini). */
     GetModuleFileNameA(NULL, s_root, sizeof s_root);
     if ((slash = strrchr(s_root, '\\')) != NULL)
         *slash = 0;
-    snprintf(s_ini, sizeof s_ini, "%s\\launcher.ini", s_root);
-    if ((slash = strrchr(s_root, '\\')) != NULL && _stricmp(slash + 1, "bin") == 0)
-        *slash = 0;
+    snprintf(s_exe, sizeof s_exe, "%s\\fobos.exe", s_root);
+    snprintf(s_ini, sizeof s_ini, "%s\\game", s_root);
+    s_kit = GetFileAttributesA(s_ini) != INVALID_FILE_ATTRIBUTES;
+    snprintf(s_ini, sizeof s_ini, "%s\\fobos.ini", s_root);
+    s_kit = s_kit && GetFileAttributesA(s_exe) != INVALID_FILE_ATTRIBUTES
+            && GetFileAttributesA(s_ini) != INVALID_FILE_ATTRIBUTES;
+    if (!s_kit) {
+        snprintf(s_ini, sizeof s_ini, "%s\\launcher.ini", s_root);
+        if ((slash = strrchr(s_root, '\\')) != NULL && _stricmp(slash + 1, "bin") == 0)
+            *slash = 0;
+        snprintf(s_exe, sizeof s_exe, "%s\\bin\\fobos.exe", s_root);
+    }
 
     ncm.cbSize = sizeof ncm;
     if (SystemParametersInfoA(SPI_GETNONCLIENTMETRICS, sizeof ncm, &ncm, 0))
@@ -814,7 +1073,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
     r.right = px(r.right);
     r.bottom = px(r.bottom);
     AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
-    h = CreateWindowExA(0, wc.lpszClassName, "Fallout: Brotherhood of Steel",
+    h = CreateWindowExA(0, wc.lpszClassName, s_kit ? "Fallout: Brotherhood of Steel (Steam Deck)"
+                                                   : "Fallout: Brotherhood of Steel",
                         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                         CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
                         NULL, NULL, inst, NULL);
